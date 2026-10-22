@@ -1,0 +1,8 @@
+.output/
+.wxt/
+node_modules/
+result
+.direnv
+
+# Original packaged input; editable sources are extracted into this repository.
+checkergmail.xpi
