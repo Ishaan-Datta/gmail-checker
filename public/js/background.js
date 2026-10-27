@@ -106,14 +106,6 @@ chrome.runtime.onInstalled.addListener(async details => {
         // Note: Install dates only as old as implementation of this today, Dec 14th 2013
         await storage.initInstallationVars();
         
-        const managedItems = await getManagedStorage();
-        if (!managedItems?.DoNotOpenWebsiteOnInstall) {
-            const optionsUrl = chrome.runtime.getURL("options.html"); // i moved the "?action=install" to the redirect in the thankyouforinstalling page because siteground was giving me 403 forbidden whenever it found %3F (which is an encoded "?")
-            chrome.tabs.create({
-                url: `https://jasonsavard.com/thankYouForInstalling?app=gmail&optionsUrl=${encodeURIComponent(optionsUrl)}`
-            });
-        }
-        
         // commented because too many for quota
         //sendGA("installed", chrome.runtime.getManifest().version);
 	} else if (details.reason == "update") {
@@ -133,46 +125,10 @@ chrome.runtime.onInstalled.addListener(async details => {
 			chrome.alarms.create(Alarms.EXTENSION_UPDATED_SYNC, {delayInMinutes:60});
 		}
 		
-		const previousVersionObj = parseVersionString(details.previousVersion);
-        const currentVersionObj = parseVersionString(chrome.runtime.getManifest().version);
-        const extensionUpdates = await storage.get("extensionUpdates");
-		if ((extensionUpdates == "all" && realUpdate) || (extensionUpdates == "interesting" && (previousVersionObj.major != currentVersionObj.major || previousVersionObj.minor != currentVersionObj.minor))) {
-            storage.set("_lastBigUpdate", chrome.runtime.getManifest().version);
-        
-            const options = {
-                type: "basic",
-                title: getMessage("extensionUpdated"),
-                message: "Checker Plus for Gmail " + chrome.runtime.getManifest().version,
-                iconUrl: Icons.NotificationLogo,
-            }
-
-            if (supportsNotificationButtons()) {
-                options.buttons = [{title: getMessage("seeUpdates")}];
-            } else {
-                options.message += `\n${getMessage("seeUpdates")}`;
-            }
-
-            if (DetectClient.isFirefox()) {
-                options.priority = 2;
-            } else {
-                if (!DetectClient.isMac()) { // patch for macOS Catalina not working with requireinteraction
-                    options.requireInteraction = true;
-                }
-            }
-
-            isDND().then(dndState => {
-                if (!dndState) {
-                    chrome.notifications.create("extensionUpdate", options, function(notificationId) {
-                        if (chrome.runtime.lastError) {
-                            console.error(chrome.runtime.lastError.message);
-                        }
-                    });
-                }
-            }).catch(error => {
-                console.error("error in isDND: ", error);
-            });
-		}
     }
+
+    storage.remove("_lastBigUpdate");
+    chrome.notifications.clear("extensionUpdate", function() {});
     
     init("onInstalled");
 });
@@ -314,43 +270,6 @@ if (chrome.alarms) {
                 const account = getAccountByEmail(email);
                 if (account) {
                     await getEmailsFromFCMUpdate(account);
-                }
-            } else if (alarm.name == Alarms.UPDATE_SKINS) {
-                console.log("updateSkins...");
-                
-                const skinsSettings = await storage.get("skins");
-                const skinsIds = skinsSettings.map(skin => skin.id);
-                const nightModeSkin = await storage.get("nightModeSkin");
-                
-                if (skinsIds.length || nightModeSkin) {
-                    const skins = await Controller.getSkins(skinsIds, await storage.get("_lastUpdateSkins"));
-                    console.log("skins:", skins);
-                    
-                    let foundSkins = false;
-                    skins.forEach(skin => {
-                        skinsSettings.some(skinSetting => {
-                            if (skinSetting.id == skin.id) {
-                                foundSkins = true;
-                                console.log("update skin: " + skin.id);
-                                copyObj(skin, skinSetting);
-                                return true;
-                            }
-                        });
-                    });
-                    
-                    if (foundSkins) {
-                        storage.set("skins", skinsSettings);
-                    }
-
-                    if (nightModeSkin) {
-                        const nightSkinFromDB = skins.find(skin => skin.id == nightModeSkin.id);
-                        if (nightSkinFromDB) {
-                            copyObj(nightSkinFromDB, nightModeSkin);
-                            await storage.set("nightModeSkin", nightModeSkin);
-                        }
-                    }
-                    
-                    storage.setDate("_lastUpdateSkins");
                 }
             } else if (alarm.name == Alarms.UPDATE_UNINSTALL_URL) {
                 // do this every day so that the daysellapsed is updated in the uninstall url
@@ -587,15 +506,7 @@ async function setUninstallUrl(email) {
 async function onButtonClicked(notificationId, buttonIndex) {
 	console.log("onbuttonclicked", notificationId, buttonIndex);
     // only load initMisc if needed because it might throw corrupt errors
-	if (notificationId == "extensionUpdate") {
-        await initMisc();
-		if (buttonIndex == -1 || buttonIndex == 0) {
-            openChangelog();
-			chrome.notifications.clear(notificationId, function() {});
-            storage.remove("_lastBigUpdate");
-            sendGA("extensionUpdateNotification", "clicked button - see updates");
-		}
-	} else if (notificationId == "message") {
+	if (notificationId == "message") {
 		// nothing
 	} else if (notificationId == "error") {
 		openUrl(Urls.NotificationError);
@@ -671,11 +582,7 @@ if (chrome.notifications) {
 	chrome.notifications.onClosed.addListener(async (notificationId, byUser) => {
 		console.log("notif onclose", notificationId, byUser, new Date());
         
-		if (notificationId == "extensionUpdate") {
-			if (byUser) {
-				sendGA("extensionUpdateNotification", "closed notification");
-			}
-		} else if (notificationId == "message") {
+		if (notificationId == "message") {
 			// nothing
 		} else if (notificationId == "error") {
 			// nothing
@@ -1772,12 +1679,7 @@ function executeAction(mails, actionName) {
 }
 
 async function openInPopup(params = {}) {
-    let url;
-    if (params.checkerPlusCompose) {
-        url = getPopupFile("aiPrompt");
-    } else {
-        url = getPopupFile("notification");
-    }
+    let url = getPopupFile("notification");
 	
 	if (params.previewMail) {
         const notifMails = await restoreLastNotifParams(true);
@@ -2383,60 +2285,6 @@ chrome.runtime.onMessage.addListener(/* DONT USE ASYNC HERE because of return tr
                 }
             } else if (message.command == "cancelReply") {
                 clearTimeout(globalThis.replyingTimeout);
-            } else if (message.command == "openAIPrompt") {
-
-                message.command = "aiPromptData";
-                message.sender = sender;
-
-                if (globalThis.openCheckerPlusComposeInGmailAction == "sidePanel") {
-                    const tabId = sender.tab.id;
-
-                    chrome.sidePanel.setOptions({
-                        path: getPopupFile("sidepanel"),
-                    });
-
-                    await chrome.sidePanel.open({
-                        tabId: tabId
-                    });
-
-                    sendRuntimeMessageWithRetry(message).then(() => {
-                        console.log("sent aiPromptData message to popup");
-                    }).catch(error => {
-                        console.warn("error sending aiPromptData message", error);
-                    });
-                } else {
-                    try {
-                        chrome.action.setPopup({
-                            popup: getPopupFile("aiPrompt")
-                        });
-
-                        await chrome.action.openPopup();
-
-                        chrome.runtime.sendMessage(message).then(() => {
-                            console.log("sent aiPromptData message to popup");
-                            if (chrome.runtime.lastError) {
-                                console.warn("error sending aiPromptData message", chrome.runtime.lastError);
-                            }
-                        }).catch(error => {
-                            console.warn("error sending aiPromptData message", error);
-                        });
-                    } catch (error) {
-                        console.warn("Couldn't open in popup", error);
-                        // fallback to opening a standalone popup window
-                        const newWindow = await openInPopup({
-                            checkerPlusCompose: true,
-                        });
-                        console.log("newwindow", newWindow);
-
-                        sendTabsMessageWithRetry(newWindow.tabs[0].id, message).then(() => {
-                            console.log("sent aiPromptData message to popup");
-                        }).catch(error => {
-                            console.warn("error sending aiPromptData message", error);
-                        });
-                    }
-                }
-
-                sendResponse();
             } else if (message.command == "switchToOauth") {
                 await initMisc();
                 // filter out accounts that have no token (we're probably never granted access)
@@ -2760,7 +2608,7 @@ async function init(source) {
         chrome.alarms.create(Alarms.EVERY_MINUTE,           { periodInMinutes: 1 });
         chrome.alarms.create(Alarms.EVERY_DAY,              { periodInMinutes: 60 * 24 });
         chrome.alarms.create(Alarms.UPDATE_CONTACTS,        { periodInMinutes: 60 * 4 }); // 4 hours (used to be every 24 hours)
-        chrome.alarms.create(Alarms.UPDATE_SKINS,           { periodInMinutes: 60 * 24 * 1, delayInMinutes: generateRandomAlarmDelay() }); // 1 day (used to be every 2 days)
+        chrome.alarms.clear(Alarms.UPDATE_SKINS);
         chrome.alarms.create(Alarms.UPDATE_UNINSTALL_URL,   { periodInMinutes: 60 * 24 * 1, delayInMinutes: generateRandomAlarmDelay() }); // 1 day
         chrome.alarms.create(Alarms.SYNC_SIGN_IN_ORDER,     { periodInMinutes: 60 * 24 * 5, delayInMinutes: generateRandomAlarmDelay() }); // 5 days
         chrome.alarms.create(Alarms.SYNC_FETCH_SEND_AS,     { periodInMinutes: 60 * 24 * 5, delayInMinutes: generateRandomAlarmDelay() }); // 5 days
@@ -2787,9 +2635,11 @@ async function init(source) {
             }
         }
 
-        if (await storage.get("showCheckerPlusComposeInGmail")) {
-            await unregisterAICompose();
-            await registerAICompose();
+
+        // Dynamic content script registrations survive extension updates.
+        await chrome.scripting.unregisterContentScripts({ids: ["gmailComposerScript"]}).catch(() => {});
+        for (const tab of await chrome.tabs.query({url: "https://mail.google.com/mail/u/*"})) {
+            chrome.tabs.sendMessage(tab.id, {command: "removeAICompose"}).catch(() => {});
         }
 	}).catch(error => {
         console.error("init error", error);

@@ -200,71 +200,7 @@ async function initPage(tabName) {
             selectorAll("[mustDonate]").forEach(element => element.removeAttribute("mustDonate"));
         }
 
-		if (tabName == "welcome") {
-			const navLang = await storage.get("language");
-            const $lang = byId("lang");
-			if ($lang.querySelector("[value='" + navLang + "']")) {
-				$lang.value = navLang;
-			} else if ($lang.querySelector(`[value='${navLang.substring(0, 2)}']`)) {
-				$lang.value = navLang.substring(0, 2);
-			} else {
-				$lang.value = "en";
-			}
-
-			byId("lang").addEventListener("change", async function () {
-                try {
-                    delete window.initMiscPromise;
-                    await initUI();
-                    storage.remove("tabletViewUrl");
-                    await sendMessageToBG("resetInitMiscWindowVars");
-                    sendMessageToBG("updateBadge");
-                } catch (error) {
-                    showError(error);
-                }
-            });
-
-			onClick("#notificationsGuide", function() {
-				showOptionsSection("notifications");
-				sendGA("guide", "notifications");
-			});
-
-            onClick("#openCheckerPlusSidePanelGuide", function() {
-				showOptionsSection("button");
-                requestAnimationFrame(() => {
-                    byId("browserButtonAction").classList.add("highlight");
-                });
-			});
-
-			onClick("#makeButtonOpenGmailGuide", function () {
-				showOptionsSection("button");
-				byId("browserButtonActionToolTip").showPopover();
-			});
-
-			onClick("#guideForPrimaryCategory", async function () {
-				showOptionsSection("accounts");
-
-				await sleep(500);
-                if (accounts.length >= 2) {
-                    //show("#accountsListToolTip");
-                    byId("accountsListToolTip").showPopover();
-    
-                    await sleep(1500);
-                }
-
-                const $inboxLabelToolTip = byId("inboxLabelToolTip");
-                if ($inboxLabelToolTip) {
-                    //show($inboxLabelToolTip);
-                    $inboxLabelToolTip.showPopover();
-                }
-
-                await sleep(2500);
-                byId("categoriesLabel").setAttribute("open", "");
-                requestIdleCallback(() => {
-                    byId("primaryLabelToolTip").showPopover();
-                });
-			});
-			
-		} else if (tabName == "notifications") {
+		if (tabName == "notifications") {
 			loadVoices();
 			// seems we have to call chrome.tts.getVoices twice at a certain 
 			if (DetectClient.isLinux()) {
@@ -315,20 +251,15 @@ async function initPage(tabName) {
 
                     storage.set("notificationVoice", voiceName);
                     if (voiceName) {
-                        if (voiceName == "addVoice") {
-                            openUrl("https://jasonsavard.com/wiki/Voice_Notifications");
+                        if (voiceName.includes("Multilingual TTS Engine")) {
+                            byId("pitch").setAttribute("disabled", "true");
+                            byId("rate").setAttribute("disabled", "true");
                         } else {
-
-                            if (voiceName.includes("Multilingual TTS Engine")) {
-                                byId("pitch").setAttribute("disabled", "true");
-                                byId("rate").setAttribute("disabled", "true");
-                            } else {
-                                byId("pitch").removeAttribute("disabled");
-                                byId("rate").removeAttribute("disabled");
-                            }
-
-                            playVoice();
+                            byId("pitch").removeAttribute("disabled");
+                            byId("rate").removeAttribute("disabled");
                         }
+
+                        playVoice();
                         fadeIn("#voiceOptions");
                     } else {
                         hide("#voiceOptions");
@@ -387,7 +318,6 @@ async function initPage(tabName) {
                 }
             });
 
-            // refer to https://jasonsavard.com/forum/discussion/comment/28786#Comment_28786
             onClick("#notificationWakesUpScreenTemporarily", async function() {
                 if (this.checked && await storage.get("moveIntoActionCenter")) {
                     niceAlert("This will disable the move into action center");
@@ -501,9 +431,7 @@ async function initPage(tabName) {
                 });
 
                 if (value > 5) {
-                    niceAlert("For longer times you might have to change your system defaults which are usually 5s. Click Ok for instructions.").then(() => {
-                        openUrl("https://jasonsavard.com/wiki/System_Notifications?ref=neverDisappear");
-                    });
+                    niceAlert("For longer times you might have to change your system notification defaults, which are usually 5 seconds.");
                 } else if (value == "infinite") {
                     if (await storage.get("moveIntoActionCenter")) {
                         // ignore
@@ -631,15 +559,13 @@ async function initPage(tabName) {
                     $allDay.classList.add("allDay");
                     $allDay.setAttribute("icon", "done-all");
 					$allDay.setAttribute("day", a % 7);
-                    onClick($allDay, async function () {
-						if (await donationClicked("DND_schedule")) {
-							let allDayChecked = this.checked;
-							let day = this.getAttribute("day");
-							selectorAll(`#dndScheduleDialog input[day='${day}']`).forEach(el => {
-								el.checked = !allDayChecked;
-							});
-							this.checked = !this.checked;
-						}
+                    onClick($allDay, function () {
+						let allDayChecked = this.checked;
+						let day = this.getAttribute("day");
+						selectorAll(`#dndScheduleDialog input[day='${day}']`).forEach(el => {
+							el.checked = !allDayChecked;
+						});
+						this.checked = !this.checked;
 					});
 					$dayHeader.append($allDay, dateFormat.i18n.dayNamesShort[a % 7]);
 					$header.append($dayHeader);
@@ -666,12 +592,6 @@ async function initPage(tabName) {
                         $checkbox.type = "checkbox";
 						$checkbox.setAttribute("day", day);
 						$checkbox.setAttribute("hour", hour);
-                        onClick($checkbox, async function () {
-							if (!await donationClicked("DND_schedule")) {
-								this.checked = false;
-							}
-						});
-
 						if (DND_timetable && DND_timetable[day][hour]) {
 							$checkbox.checked = true;
 						}
@@ -681,14 +601,12 @@ async function initPage(tabName) {
                     let $allWeek = document.createElement("j-button");
                     $allWeek.classList.add("allWeek");
                     $allWeek.setAttribute("icon", "done-all");
-                    onClick($allWeek, async function () {
-						if (await donationClicked("DND_schedule")) {
-							let allWeekChecked = this.checked;
-							this.closest(".row").querySelectorAll("input[type='checkbox']").forEach(el => {
-								el.checked = !allWeekChecked;
-							});
-							this.checked = !this.checked;
-						}
+                    onClick($allWeek, function () {
+						let allWeekChecked = this.checked;
+						this.closest(".row").querySelectorAll("input[type='checkbox']").forEach(el => {
+							el.checked = !allWeekChecked;
+						});
+						this.checked = !this.checked;
 					});
 
 					$row.append($allWeek);
@@ -862,15 +780,7 @@ async function initPage(tabName) {
 
 					}, "custom-icons-change");
 
-					openDialog($dialog, {
-                        closeButton: true,
-                        buttons: [{
-                            label: "View popular ones",
-                            onClick: function () {
-                                openUrl("https://jasonsavard.com/wiki/Button_icon#Add_your_own_custom_icons");
-                            }
-                        }]
-                    });
+                    openDialog($dialog, {closeButton: true});
 				}
 				byId("currentBadgeIcon").setAttribute("src", await buttonIcon.generateButtonIconPath());
 			});
@@ -1027,17 +937,8 @@ async function initPage(tabName) {
             });
 
             byId("appearance").addEventListener("change", async function (e) {
-                if (await donationClicked("darkMode")) {
-                    await storage.set("darkMode", e.target.value);
-                    initColorScheme();
-                } else {
-                    this.value = e.target.dataset.previousValue;
-                    try {
-                        var quotaText = await fetch(`https://jasonsavard.com/getQuotaText?space=${"gmail"}`).then(response => response.json());
-                    } catch (error) {
-                        console.error("Error fetching quota text", error);
-                    }
-                }
+                await storage.set("darkMode", e.target.value);
+                initColorScheme();
             });
 
 		} else if (tabName == "accounts") {
@@ -1057,10 +958,6 @@ async function initPage(tabName) {
                 e.stopPropagation();
 			});
 			
-			onClick("#signInNotWorking", function() {
-				openUrl("https://jasonsavard.com/wiki/Auto-detect_sign_in_issues");
-			});
-
 			initDisplayForAccountAddingMethod();
 			
             addEventListeners("[name='accountAddingMethod']", "change", async function(e) {
@@ -1185,78 +1082,6 @@ async function initPage(tabName) {
 				});
             });
             
-        } else if (tabName == "skinsAndThemes") {
-
-            const $skinsListing = byId("skinsAndThemesListing");
-
-            showSpinner();
-
-            try {
-                const skins = await Controller.getSkins();
-                skins.forEach(skin => {
-                    const $row = document.createElement("tr");
-                    $row.classList.add("skinLine");
-
-                    const $name = document.createElement("td");
-                    $name.classList.add("name");
-                    $name.textContent = skin.name;
-
-                    const $skinImageWrapper = document.createElement("td");
-                    $skinImageWrapper.classList.add("skinImageWrapper");
-
-                    const $skinImageLink = document.createElement("a");
-                    $skinImageLink.classList.add("skinImageLink");
-
-                    const $skinImage = document.createElement("img");
-                    $skinImage.classList.add("skinImage");
-
-                    $skinImageLink.append($skinImage);
-                    $skinImageWrapper.append($skinImageLink);
-
-                    const $author = document.createElement("td");
-                    $author.classList.add("author");
-
-                    const $installs = document.createElement("td");
-                    $installs.textContent = skin.installs;
-
-                    const $addSkinWrapper = document.createElement("td");
-
-                    const $addSkin = document.createElement("j-button");
-                    $addSkin.classList.add("addSkin", "filled");
-                    $addSkin.setAttribute("icon", "add");
-
-                    $addSkinWrapper.append($addSkin);
-
-                    $row.append($name, $skinImageWrapper, $author, $installs, $addSkinWrapper);
-
-                    $row._skin = skin;
-
-                    if (skin.image) {
-                        $skinImage.src = skin.image;
-                        $skinImageLink.href = skin.image;
-                        $skinImageLink.target = "_previewWindow";
-                    }
-    
-                    const $authorLink = document.createElement("a");
-                    $authorLink.textContent = skin.author;
-                    if (skin.author_url) {
-                        $authorLink.href = skin.author_url;
-                        $authorLink.target = "_preview";
-                        $skinImage.style["cursor"] = "pointer";
-                    }
-                    $author.append( $authorLink );
-                    onClick($addSkin, () => {
-                        window.open("https://jasonsavard.com/wiki/Skins_and_Themes?ref=skinOptionsTab", "emptyWindow");
-                    });
-    
-                    $skinsListing.append($row);
-                });
-            } catch (error) {
-                $skinsListing.append("Problem loading skins: " + error);
-            }
-
-            hideLoading();
-			
 		} else if (tabName == "voiceInput") {
 			if (!('webkitSpeechRecognition' in window)) {
 				byId("voiceInput").setAttribute("disabled", true);
@@ -1331,20 +1156,6 @@ async function initPage(tabName) {
 					onVoiceInputLanguageChange();
 				});
 			}
-        } else if (tabName == "compose") {
-            byId("showCheckerPlusComposeInGmail").addEventListener("change", async (e) => {
-                if (e.target.checked) {
-                    registerAICompose();
-                } else {
-                    unregisterAICompose();
-                }
-            });
-
-            byId("openCheckerPlusComposeInGmailAction").addEventListener("change", async (e) => {
-                await waitForStorageSync();
-                await sendMessageToBG("resetInitMiscWindowVars");
-                await sendMessageToBG("initMisc");
-            });
 		} else if (tabName == "admin") {
 			onClick("#deleteAllCustomSounds", async function () {
 				await storage.remove("customSounds");
@@ -1371,7 +1182,6 @@ async function initPage(tabName) {
                 speed6 = await speedVar("notificationVoice");
                 speed7 = await speedVar("accountAddingMethod");
                 speed8 = await speedVar("donationClicked");
-                speed9 = await speedVar("extensionUpdates");
                 speed10 = await speedVar("icon_set");
                 speed11 = await speedVar("showContactPhoto");
                 speed12 = await speedVar("showNotificationEmailImagePreview");
@@ -1476,7 +1286,7 @@ async function initPage(tabName) {
                 end = Date.now();
                 let timeSpent2 = (end-begin)/1000+"secs";
 
-                niceAlert(`${speed}<br>${speed2}<br>${speed3}<br>${speed4}<br>${speed5}<br>${speed6}<br>${speed7}<br>${speed8}<br>${speed9}<br>${speed10}<br>${speed11}<br>${speed12}<br>${speed13}<br>accounts: ${accounts.length}<br>${timeSpent}<br>${timeSpent2}<br>${timeSpent4}<br>${timeSpent33}<br>${timeSpent44}<br>${timeSpent55}<br>${timeSpent4b}<br>size: ${new Intl.NumberFormat().format(size)}`);
+                niceAlert(`${speed}<br>${speed2}<br>${speed3}<br>${speed4}<br>${speed5}<br>${speed6}<br>${speed7}<br>${speed8}<br>${speed10}<br>${speed11}<br>${speed12}<br>${speed13}<br>accounts: ${accounts.length}<br>${timeSpent}<br>${timeSpent2}<br>${timeSpent4}<br>${timeSpent33}<br>${timeSpent44}<br>${timeSpent55}<br>${timeSpent4b}<br>size: ${new Intl.NumberFormat().format(size)}`);
             });
 
             onClick("#testReadAll", async () => {
@@ -1798,7 +1608,7 @@ async function showOptionsSection(tabName) {
 
 	const emailParam = getUrlValue("accountEmail");
 	if (tabName == "accounts") {
-        // reinit accounts because welcome page might have loaded before polling accounts finished
+        // Reinitialize accounts in case polling finished after this page loaded.
         initAllAccounts().then(() => {
             if (emailParam) {
                 loadAccountsOptions({ selectedEmail: emailParam });
@@ -1824,7 +1634,7 @@ async function showOptionsSection(tabName) {
             }
         }
 	} else if (tabName == "dnd") {
-        // reinit accounts because welcome page might have loaded before polling accounts finished
+        // Reinitialize accounts in case polling finished after this page loaded.
         initAllAccounts().then(async () => {
             const dndAccounts = byId("dnd-accounts");
             emptyNode(dndAccounts);
@@ -1860,7 +1670,8 @@ async function showOptionsSection(tabName) {
 }
 
 function getTabIdToOpen() {
-    return location.href.split("#")[1];
+    const tabId = location.href.split("#")[1];
+    return Array.from(selectorAll(".secondary-nav > ul > li")).some(item => item.getAttribute("value") == tabId) ? tabId : undefined;
 }
 
 function initSelectedTab() {
@@ -1959,7 +1770,7 @@ async function generateSoundOptions(account, labelValue) {
 		}
 		
 		if (account) {
-			initPaperElement($paperMenu, {mustDonate:true, account:account, key:"sounds", label:labelValue});
+			initPaperElement($paperMenu, {account:account, key:"sounds", label:labelValue});
 		}
 
         async function notificationSoundListener(event) {
@@ -1976,7 +1787,6 @@ async function generateSoundOptions(account, labelValue) {
                 }
                 if (showWarning) {
                     // commented because I'm using "silent = true" for notifications
-                    //niceAlert("Note: Windows also has notification sounds. To disable them follow these <a href='https://jasonsavard.com/wiki/Notification_Sounds'>instructions</a>.");
                 }
             }
 
@@ -2002,19 +1812,14 @@ async function generateSoundOptions(account, labelValue) {
             }
 
             if (soundName == "custom") {
-                if (!account || await storage.get("donationClicked")) {
-                    const $notificationSoundInputButton = byId("notificationSoundInputButton");
-                    $notificationSoundInputButton._params = {
-                        $paperMenu: $paperMenu,
-                        account: account,
-                        labelValue: labelValue
-                    };
-                    $notificationSoundInputButton.click();
-                } else {
-                    // do nothing cause the initOptions will take care of contribute dialog
-                }
+                const $notificationSoundInputButton = byId("notificationSoundInputButton");
+                $notificationSoundInputButton._params = {
+                    $paperMenu: $paperMenu,
+                    account: account,
+                    labelValue: labelValue
+                };
+                $notificationSoundInputButton.click();
             } else if (soundName == "record") {
-                if (!account || await storage.get("donationClicked")) {
                     var mediaStream;
                     var mediaRecorder;
                     var chunks = [];
@@ -2113,7 +1918,6 @@ async function generateSoundOptions(account, labelValue) {
                             }
                         }]
                     });
-                }
             } else if (!account) {
                 storage.set("notificationSound", soundName).catch(error => {
                     showError(error);
@@ -2243,11 +2047,6 @@ async function generateMonitorLabelOptions(account, title, labelValue, icon) {
 
     $monitorLabelLine.append($monitoredLabelCheckboxWrapper, " ", $soundOptionsWrapper, " ", $voiceOptionsWrapper, " ", $notificationWrapper, " ", $tabWrapper);
 
-    
-	if (!await storage.get("donationClicked")) {
-		$soundOptionsWrapper.setAttribute("mustDonate", "");
-	}
-
 	if (labelValue == SYSTEM_INBOX) {
         const $inboxLabelToolTip = document.createElement("j-tooltip");
         $inboxLabelToolTip.id = "inboxLabelToolTip";
@@ -2308,14 +2107,10 @@ async function generateMonitorLabelOptions(account, title, labelValue, icon) {
 	settingValue = await account.getSettingForLabel("tabs", labelValue, false);
 	toggleAttr($tabButton, "enabled", settingValue);
 
-    onClick($tabButton, async function() {
-		if (await storage.get("donationClicked")) {
-			toggleAttr(this, "enabled");
-			const enabled = this.getAttribute("enabled") != undefined;
-			account.saveSettingForLabel("tabs", labelValue, enabled);
-		} else {
-			openContributeDialog("tabForLabel");
-		}
+    onClick($tabButton, function() {
+		toggleAttr(this, "enabled");
+		const enabled = this.getAttribute("enabled") != undefined;
+		account.saveSettingForLabel("tabs", labelValue, enabled);
 	});
 
 	return $monitorLabelLine;
@@ -2786,17 +2581,7 @@ async function loadAccountsOptions(loadAccountsParams = {}) {
                 return;
             } else if (event.target.checked && ((labelValue == SYSTEM_PRIMARY && event.target.checked) || (labelValue == SYSTEM_INBOX && !event.target.checked && primary) || hiddenTabUnchecked)) {
                 if (await account.hasHiddenTabs()) {
-                    openDialog(getMessage("hiddenGmailTabsNote"), {
-                        cancel: true,
-                        buttons: [{
-                            label: getMessage("moreInfo"),
-                            primary: true,
-                            onClick: function(dialog) {
-                                chrome.tabs.create({url: "https://jasonsavard.com/wiki/Gmail_tabs?ref=primaryLabelChecked"});
-                                dialog.close();
-                            }
-                        }]
-                    });
+                    openDialog(getMessage("hiddenGmailTabsNote"));
                 }
             }
     
@@ -3186,10 +2971,6 @@ async function maybePromptForHostPermissions() {
     
     donationClickedFlagForPreventDefaults = await storage.get("donationClicked");
 
-    onDelegate(document.body, "click", ".pin-extension", () => {
-        openUrl("https://jasonsavard.com/wiki/Pin_extension_to_menu_bar?ref=welcome");
-    });
-    
     // display grant access host permissions unless the user is already on the accounts page
     if (await storage.get("accountAddingMethod") == "autoDetect" && !location.href.includes("#accounts")) {
         if (await maybePromptForHostPermissions()) {
@@ -3233,7 +3014,7 @@ async function maybePromptForHostPermissions() {
 
     if (!getTabIdToOpen() && (justInstalled || (!await storage.get("_optionsOpened") && gtVersion(await storage.get("installVersion"), "22.1")))) {
         storage.setDate("_optionsOpened");
-        showOptionsSection("welcome");
+        initSelectedTab();
         
         if (justInstalled) {
             const newUrl = setUrlParam(location.href, "action", null);
@@ -3249,14 +3030,7 @@ async function maybePromptForHostPermissions() {
             }
 
             openDialog("Bugs might occur, you can use this extension, however, for obvious reasons, these bugs and reviews will be ignored unless you can replicate them on stable channel of Chrome.", {
-                title: "You are not using the stable channel of Chrome!",
-                buttons: [{
-                    label: getMessage("moreInfo"),
-                    onClick: function(dialog) {
-                        openUrl("https://jasonsavard.com/wiki/Unstable_browser_channel");
-                        dialog.close();
-                    }
-                }]
+                title: "You are not using the stable channel of Chrome!"
             });
         }
         
@@ -3320,40 +3094,6 @@ async function maybePromptForHostPermissions() {
         location.reload(true);
     });
     
-    byId("version").textContent = `v.${chrome.runtime.getManifest().version}`;
-    onClick("#version", function() {
-        showLoading();
-        if (chrome.runtime.requestUpdateCheck) {
-            chrome.runtime.requestUpdateCheck(function(status, details) {
-                hideLoading();
-                console.log("updatechec:", details)
-                if (status == "no_update") {
-                    openDialog(getMessage("noUpdates"), {
-                        buttons: [{
-                            label: getMessage("moreInfo"),
-                            onClick: function(dialog) {
-                                location.href = "https://jasonsavard.com/wiki/Extension_Updates";
-                                dialog.close();
-                            }
-                        }]
-                    });
-                } else if (status == "throttled") {
-                    openDialog("Throttled, try again later!");
-                } else {
-                    openDialog("Response: " + status + " new version " + details.version);
-                }
-            });
-        } else {
-            location.href = "https://jasonsavard.com/wiki/Extension_Updates";
-        }
-    });
-
-    onClick("#changelog", function(event) {
-        openChangelog("GmailOptions");
-        event.preventDefault();
-        event.stopPropagation();
-    });
-
     // detect x
     addEventListeners("#search", "search", function(e) {
         if (!this.value) {
@@ -3467,17 +3207,7 @@ async function maybePromptForHostPermissions() {
             }
             if (searchValue) {
                 if (!selector(".search-result")) {
-                    openDialog("No results found in options", {
-                        cancel: true,
-                        buttons: [{
-                            label: "Search FAQ & Forum",
-                            primary: true,
-                            onClick: function(dialog) {
-                                window.open("https://jasonsavard.com/search?q=" + encodeURIComponent(searchValue), "emptyWindow");
-                                dialog.close();
-                            }
-                        }]
-                    });
+                    openDialog("No results found in options");
                 }
             }
         }, 1000);

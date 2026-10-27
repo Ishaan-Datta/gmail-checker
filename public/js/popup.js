@@ -36,8 +36,6 @@ var emailListContextMenuMail;
 var emailListContextMenuMailNode;
 var messageBodyLightPreviewActive = false;
 var initialHeight = window.innerHeight;
-let aiPromptData;
-let aiPromptController;
 
 const MAX_POPUP_WIDTH = 800;
 const MAX_POPUP_HEIGHT = DetectClient.isFirefox() ? 550 : 600; /* must match height hardcoded in css */
@@ -68,7 +66,7 @@ var zoomPromise = getZoomFactor().then(function(thisZoomFactor) {
 
 if (location.href.includes("source=widget")) {
 	inWidget = true;
-} else if (location.href.includes("source=toolbar") || location.href.includes("source=aiPrompt")) {
+} else if (location.href.includes("source=toolbar")) {
 	fromToolbar = true;
 } else if (location.href.includes("source=sidepanel")) {
     isSidePanel = true;
@@ -470,6 +468,16 @@ function initSwitchMenuItem() {
     }
 }
 
+async function updateThemeToggle() {
+    const darkModeEnabled = await isDarkMode();
+    const nextScheme = darkModeEnabled ? "light" : "dark";
+    const $toggle = selector(".themeToggle");
+
+    $toggle.querySelector("j-icon").setAttribute("icon", darkModeEnabled ? "wb-sunny" : "brightness-4");
+    $toggle.querySelector(".themeToggleLabel").textContent = getMessage(nextScheme);
+    $toggle.setAttribute("aria-label", getMessage(nextScheme));
+}
+
 async function cacheContactsData() {
     if (!globalThis.cacheContactsDataPromise || !contactsData) {
         globalThis.cacheContactsDataPromise = new Promise(async (resolve, reject) => {
@@ -504,7 +512,7 @@ async function getBGObjects() {
 
     accountAddingMethod = await storage.get("accountAddingMethod");
     highlightDates = await storage.get("highlightDates");
-    skinsSettings = deepClone(await storage.get("skins"));
+    skinsSettings = [];
     maxEmailsToShowPerAccount = await storage.get("maxEmailsToShowPerAccount");
     emailPreview = await storage.get("emailPreview");
     keyboardException_R = await storage.get("keyboardException_R");
@@ -2785,10 +2793,6 @@ function openEmailPromise(params) {
 				// reset
 				hide($replyArea);
 
-                if (await storage.get("showCheckerPlusComposeInPopup")) {
-                    $replyArea.classList.add("show-checker-plus-compose");
-                }
-				
 				function initReply() {
 					$replyArea.classList.remove("clicked", "sending", "sendingComplete");
 					
@@ -3133,24 +3137,6 @@ function openEmailPromise(params) {
                     });                        
                 }
 
-                onClickReplace(".ai-compose-button", async () => {
-                    if (await canReply(mail)) {
-                        let replyMessageAndQuotations = "";
-                        mail.messages.forEach(message => {
-                            replyMessageAndQuotations += message.textContent + "\n\n";
-                        });
-                        const replyMessageOnlyHTML = Array.from(selectorAll("#openEmailMessages .messageBody")).at(-1).innerHTML;
-
-                        openAICompose({
-                            composeType: "reply",
-                            subject: mail.title || "",
-                            replyMessageAndQuotations: replyMessageAndQuotations,
-                            replyMessageOnlyHTML: replyMessageOnlyHTML,
-                            draft: getReplyTextArea().value
-                        });
-                    }
-                });
-
                 onClickReplace($replyArea.querySelector("#send"), sendButton);
                 onClickReplace($replyArea.querySelector("#sendAndArchive"), sendButton);
                 onClickReplace($replyArea.querySelector("#sendAndDelete"), sendButton);
@@ -3348,11 +3334,6 @@ if (chrome.runtime.onMessage) {
                 repeatLogic();
             }
             sendResponse();
-        } else if (message.command === "aiPromptData") {
-            console.log("message", message);
-            message.source = "gmail-page";
-            openAICompose(message);
-            sendResponse("success");
         }
         /*
         } else if (message.command == "newEmailUpdate") {
@@ -3428,530 +3409,6 @@ function openInbox() {
 
     // to remove any weird <style> that might affect my markup
     emptyNode(".messageBody");
-}
-
-function openAICompose(params = {}) {
-    const AI_PROMPT_DAILY_LIMIT = 2; // may 2026 reduced from 3 to 2
-    const AI_PROMPT_DAILY_HARD_LIMIT = 100;
-    const AI_PROMPT_DAILY_QUOTA_STORAGE_KEY = "_aiPromptDailyQuota";
-
-    if (aiPromptController) {
-        aiPromptController.abort();
-    }
-
-    if (!aiPromptController || aiPromptController.signal.aborted) {
-        aiPromptController = new AbortController();
-    }
-
-    document.body.classList.remove("prompted", "prompting", "draft-with-no-prompts-yet");
-    byId("emailContextSection").open = true;
-
-    maxHeightOfPopup();
-    history.replaceState({openInbox:true}, "", "#AICompose");
-
-    const $aiComposeSection = byId("AIComposeSection");
-
-    activatePage($aiComposeSection, async () => {
-        if (!await storage.get("checkerPlusComposeAgree")) {
-            const response = await openDialog(getMessage("checkerPlusComposeIntro"), {
-                cancel: true,
-                buttons: [
-                    {
-                        text: getMessage("moreInfo"),
-                        onClick: async function() {
-                            openUrl("https://jasonsavard.com/wiki/Checker_Plus_Compose?ref=firstTimeAICompose");
-                        }
-                    },
-                    {
-                        text: getMessage("acceptAndContinue"),
-                        primary: true,
-                        onClick: async function(dialog) {
-                            await storage.setDate("checkerPlusComposeAgree");
-                            dialog.close();
-                            byId("replyPromptTextarea").focus();
-                        }
-                    }
-                ]
-            });
-
-            if (response == "cancel") {
-                if (params.source == "gmail-page") {
-                    closeWindow();
-                } else {
-                    backForCheckerPlusCompose();
-                }
-            }
-        } else {
-            if (await canUsePrompt()) {
-                byId("replyPromptTextarea").focus();
-            } else {
-                byId("replyPromptTextarea").setAttribute("disabled", "true");
-            }
-        }
-    }, params.source == "gmail-page");
-
-    /*
-    // my page transitions bugged if focus on an input was set during animation
-	$aiComposeSection.addEventListener("transitionend", function(e) {
-        byId("replyPromptTextarea").focus();
-        selectorAll(".page").forEach(el => el.classList.remove("disableTransition"));
-	}, {once: true});
-    */
-
-    const $textarea = document.getElementById("replyPromptTextarea");
-    const $sendButton = document.getElementById("send-prompt");
-    const $stopButton = document.getElementById("stop-prompt");
-    const $stopAudioButton = byId("stop-ai-prompt-audio");
-    const $listenToPromptResponseToggle = byId("ai-compose-listen-toggle");
-    const $listenToPromptResponseToggleState = byId("ai-compose-listen-toggle-state");
-    const $draft = document.getElementById("draft");
-
-    let conversationHistory = [];
-    let historyIndex = -1;
-    let sendAIRequestAbortController = null;
-    let currentPrompt = "";
-    let aiPromptAudioStateInterval;
-
-    const updatePromptAudioButton = () => {
-        if (!$stopAudioButton) {
-            return;
-        }
-
-        $stopAudioButton.hidden = !globalThis?.ChromeTTS?.isSpeaking?.();
-    };
-
-    const clearPromptAudioStateInterval = () => {
-        clearInterval(aiPromptAudioStateInterval);
-        aiPromptAudioStateInterval = null;
-    };
-
-    const stopPromptAudioPlayback = () => {
-        globalThis?.ChromeTTS?.stop?.();
-        clearPromptAudioStateInterval();
-        updatePromptAudioButton();
-    };
-
-    const startPromptAudioStateSync = () => {
-        clearPromptAudioStateInterval();
-        updatePromptAudioButton();
-        aiPromptAudioStateInterval = setInterval(() => {
-            updatePromptAudioButton();
-
-            if (!globalThis?.ChromeTTS?.isSpeaking?.()) {
-                clearPromptAudioStateInterval();
-            }
-        }, 250);
-    };
-
-    const refreshListenToPromptResponseToggle = async () => {
-        if (!$listenToPromptResponseToggleState) {
-            return;
-        }
-
-        $listenToPromptResponseToggleState.textContent = await storage.get("aiComposeListenToPromptResponse") ? "On" : "Off";
-    };
-
-    const shouldPlayPromptResponseAudio = async () => {
-        return await storage.get("aiComposeListenToPromptResponse") && await storage.get("notificationVoice");
-    };
-
-    function getLocalDateKey() {
-        const now = new Date();
-        const year = now.getFullYear();
-        const month = String(now.getMonth() + 1).padStart(2, "0");
-        const day = String(now.getDate()).padStart(2, "0");
-        return `${year}-${month}-${day}`;
-    }
-
-    async function canUsePrompt(promptAttempted) {
-        let canUse = false;
-
-        const currentDateKey = getLocalDateKey();
-        const quotaObj = await storage.get(AI_PROMPT_DAILY_QUOTA_STORAGE_KEY) || {};
-
-        let promptCount = 0;
-        if (quotaObj.dateKey === currentDateKey && Number.isFinite(quotaObj.count)) {
-            promptCount = quotaObj.count;
-        }
-
-        const paymentInfo = await storage.get("paymentInfo");
-        if (paymentInfo?.subscription) {
-            canUse = true;
-        } else {
-            if (promptCount >= AI_PROMPT_DAILY_LIMIT) {
-                const response = await openContributeDialog("ai-prompt-quota", { aiPrompt: true });
-                if (response == "cancel") {
-                    if (params.source == "gmail-page") {
-                        if (conversationHistory.length == 0) {
-                            closeWindow();
-                        }
-                    } else {
-                        backForCheckerPlusCompose();
-                    }
-                }
-            } else if (promptCount >= AI_PROMPT_DAILY_HARD_LIMIT) {
-                showToast(getMessage("checkerPlusComposeHardLimit"), {
-                    duration: seconds(10)
-                });
-            } else {
-                canUse = true;
-            }
-        }
-
-        if (promptAttempted) {
-            promptCount++;
-
-            await storage.set(AI_PROMPT_DAILY_QUOTA_STORAGE_KEY, {
-                dateKey: currentDateKey,
-                count: promptCount
-            });
-        }
-
-        return canUse;
-    }
-
-    aiPromptData = params;
-
-    const $emailContextLabel = byId("emailContextLabel");
-    if (aiPromptData.subject) {
-        $emailContextLabel.textContent = aiPromptData.subject;
-    } else {
-        $emailContextLabel.textContent = getMessage("emailContext");
-    }
-
-    const emailContextEl = byId("emailContext");
-    setSafeHTML(emailContextEl, aiPromptData.replyMessageOnlyHTML);
-    emailContextEl.style.height = 'auto';
-
-    if (aiPromptData.composeType === "new") {
-        document.body.classList.add("new-composition");
-    }
-
-    if (aiPromptData.draft && aiPromptData.draft.htmlToText()) {
-        setSafeHTML($draft, aiPromptData.draft);
-        document.body.classList.add("draft-with-no-prompts-yet");
-        byId("emailContextSection").open = false;
-    } else {
-        aiPromptData.draft = null;
-    }
-
-    const sanitizeForAI = (data) => {
-        if (typeof data !== 'string') {
-            data = JSON.stringify(data);
-        }
-
-        const escapeRegExp = (value) => value.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
-        const replaceSensitiveValue = (input, key, replacement = '[REDACTED]') => {
-            const pattern = new RegExp(`\\b${escapeRegExp(key)}\\b\\s*[:=]\\s*[^\\s,;]+`, 'gi');
-            return input.replace(pattern, `${key}:${replacement}`);
-        };
-
-        // Remove email addresses
-        // The (?<!\\) negative lookbehind asserts that the email pattern is not preceded by a backslash, so \na@b.com won't match the n as part of the email address.
-        data = data.replace(/(?<!\\)[a-zA-Z0-9._%+-]+@[a-zA-Z0-9.-]+\.[a-zA-Z]{2,}/g, '[EMAIL]');
-
-        // Remove common sensitive tokens (simple key/value patterns)
-        data = replaceSensitiveValue(data, 'password');
-        data = replaceSensitiveValue(data, 'pwd');
-        data = replaceSensitiveValue(data, 'apiKey');
-        data = replaceSensitiveValue(data, 'token');
-        data = replaceSensitiveValue(data, 'secret');
-
-        // Remove phone numbers (basic pattern)
-        data = data.replace(/\b\d{3}[-.]?\d{3}[-.]?\d{4}\b/g, '[PHONE]');
-
-        // Remove social security numbers
-        data = data.replace(/\b\d{3}-\d{2}-\d{4}\b/g, '[SSN]');
-
-        // Remove credit card patterns
-        data = data.replace(/\b\d{4}[\s-]?\d{4}[\s-]?\d{4}[\s-]?\d{4}\b/g, '[CC]');
-
-        return data;
-    }
-
-    async function sendToAI(prompt) {
-        try {
-            const MAX_SUBJECT_LENGTH = 500;
-            const MAX_REPLY_AND_QUOTATIONS_LENGTH = 5000;
-
-            sendAIRequestAbortController = new AbortController();
-
-            let data = JSON.stringify({
-                composeType: aiPromptData.composeType,
-                subject: aiPromptData.subject?.substring(0, MAX_SUBJECT_LENGTH),
-                replyMessageAndQuotations: aiPromptData.replyMessageAndQuotations?.substring(0, MAX_REPLY_AND_QUOTATIONS_LENGTH),
-                prompt: prompt,
-                conversationHistory: conversationHistory
-            });
-
-            data = sanitizeForAI(data);
-            data = encodeBase64UrlSafe(data);
-            data = eStr(data);
-
-            const response = await fetchJSON(Urls.AICompose,
-                data,
-                {
-                method: 'POST',
-                headers: {
-                    'Content-Type': 'application/octet-stream',
-                    'X-Misc': 'japp',
-                },
-                signal: sendAIRequestAbortController.signal
-            });
-
-            return response;
-        } catch (error) {
-            // catch fetchJSON error
-            if (error.originalError?.name === 'AbortError') {
-                console.log("aborted by user");
-                return null;
-            } else if (error.name === 'AbortError') { // catch native fetch abort (not using right now)
-                console.log('Request cancelled');
-                return null;
-            }
-
-            console.error('Error calling AI:', error);
-            throw error;
-        }
-    }
-
-    async function executePrompt(prompt) {
-        if (!prompt) {
-            prompt = $textarea.value.trim();
-        }
-        if (prompt) {
-            stopPromptAudioPlayback();
-
-            try {
-                if (!await canUsePrompt(true)) {
-                    return;
-                }
-
-                document.body.classList.add("prompting");
-
-                $textarea.value = "";
-                $textarea.placeholder = getMessage("thinkingdotdotdot");
-
-                $sendButton.classList.remove("colored");
-                $sendButton.classList.add("filled");
-
-                if (aiPromptData.draft && conversationHistory.length === 0) {
-                    prompt = `Draft: ${aiPromptData.draft}\n\nTask: ${prompt}`;
-                }
-
-                // Add user message to conversation history
-                conversationHistory.push({
-                    role: 'user',
-                    parts: [{ text: prompt }]
-                });
-
-                const data = await sendToAI(prompt);
-                
-                // Only process response if not cancelled
-                if (data && data.response) {
-                    conversationHistory.push({
-                        role: 'model',
-                        parts: [{ text: data.response }]
-                    });
-                    
-                    // Display the response (you can modify this to show in UI)
-                    console.log('AI Response:', data.response);
-                    if ($draft) {
-						setSafeHTML($draft, convertPlainTextToInnerHtml(data.response));
-                        document.body.classList.add("prompted");
-                        document.body.classList.remove("draft-with-no-prompts-yet");
-                        byId("emailContextSection").open = false;
-
-                        if (await shouldPlayPromptResponseAudio()) {
-                            ChromeTTS();
-                            ChromeTTS.queue(data.response);
-                            startPromptAudioStateSync();
-                        }
-                    }
-                }
-            } catch (error) {
-                console.error('Error sending message:', error);
-                showError('Error: ' + (error.error || error.message || error) + " - " + getMessage("tryAgainLater"));
-                $textarea.value = prompt;
-            } finally {
-                document.body.classList.remove("prompting");
-                $textarea.placeholder = getMessage("brieflyWriteWhatYouWantToSay");
-            }
-        }
-    }
-
-    const backForCheckerPlusCompose = () => {
-        document.body.classList.remove("prompting");
-        clearPromptAudioStateInterval();
-        updatePromptAudioButton();
-
-        showOpenEmailSection(() => {
-            byId("openEmail").focus();
-        });
-    }
-
-    updatePromptAudioButton();
-
-    $stopAudioButton?.addEventListener("click", () => {
-        stopPromptAudioPlayback();
-    }, {signal: aiPromptController.signal});
-
-    byId("ai-compose-back").addEventListener("click", () => {
-        stopPromptAudioPlayback();
-        if (params.source == "gmail-page") {
-            openInbox();
-        } else {
-            backForCheckerPlusCompose();
-        }
-    }, {signal: aiPromptController.signal});
-
-    $sendButton?.addEventListener("pointerdown", (e) => {
-        e.preventDefault(); // keep focus on textarea
-        $textarea.focus();
-        executePrompt();
-    }, {signal: aiPromptController.signal, passive: false});
-
-    $listenToPromptResponseToggle?.addEventListener("click", async () => {
-        await storage.set("aiComposeListenToPromptResponse", !await storage.get("aiComposeListenToPromptResponse"));
-        refreshListenToPromptResponseToggle();
-    }, {signal: aiPromptController.signal});
-
-    refreshListenToPromptResponseToggle();
-
-    $stopButton?.addEventListener("pointerdown", (e) => {
-        e.preventDefault(); // keep focus on textarea
-        // Abort the fetch request
-        if (sendAIRequestAbortController) {
-            sendAIRequestAbortController.abort();
-            sendAIRequestAbortController = null;
-        }
-
-        // Clear conversation history (remove last user message if it was added)
-        if (conversationHistory.length > 0 && conversationHistory[conversationHistory.length - 1].role === 'user') {
-            conversationHistory.pop();
-        }
-
-        // Reset UI
-        document.body.classList.remove("prompting");
-
-        $textarea.focus();
-    }, {signal: aiPromptController.signal, passive: false});
-
-    $textarea.addEventListener("keydown", async (event) => {
-
-        $sendButton.classList.add("colored");
-        $sendButton.classList.remove("filled");
-
-        const hasTextareaContent = $textarea.value.length > 0;
-        const caretAtStart = $textarea.selectionStart === 0 && $textarea.selectionEnd === 0;
-        const caretAtEnd =
-            $textarea.selectionStart === $textarea.value.length &&
-            $textarea.selectionEnd === $textarea.value.length;
-        const shouldKeepNativeArrowUp = hasTextareaContent && historyIndex === -1 && !caretAtStart;
-        const shouldKeepNativeArrowDown = hasTextareaContent && historyIndex === -1 && !caretAtEnd;
-
-        if (event.key === "Enter" && !event.shiftKey) {
-            event.preventDefault();
-            await executePrompt();
-        } else if (event.key === "ArrowUp") {
-            if (shouldKeepNativeArrowUp) {
-                return;
-            }
-
-            event.preventDefault();
-            
-            // Get all user prompts from conversation history
-            const userPrompts = conversationHistory
-                .filter(msg => msg.role === 'user')
-                .map(msg => msg.parts[0]?.text || '');
-            
-            if (userPrompts.length === 0) return;
-            
-            // If not in history mode, save current textarea value
-            if (historyIndex === -1) {
-                currentPrompt = $textarea.value;
-            }
-            
-            // Move back in history
-            if (historyIndex < userPrompts.length - 1) {
-                historyIndex++;
-                $textarea.value = userPrompts[userPrompts.length - 1 - historyIndex];
-            }
-        } else if (event.key === "ArrowDown") {
-            if (shouldKeepNativeArrowDown) {
-                return;
-            }
-
-            event.preventDefault();
-            
-            // Get all user prompts from conversation history
-            const userPrompts = conversationHistory
-                .filter(msg => msg.role === 'user')
-                .map(msg => msg.parts[0]?.text || '');
-            
-            if (userPrompts.length === 0) return;
-            
-            // Move forward in history
-            if (historyIndex > 0) {
-                historyIndex--;
-                $textarea.value = userPrompts[userPrompts.length - 1 - historyIndex];
-            } else if (historyIndex === 0) {
-                // Return to current prompt
-                historyIndex = -1;
-                $textarea.value = currentPrompt;
-            }
-        }
-    }, {signal: aiPromptController.signal});
-
-    const attachQuickPromptListener = (buttonId, prompt) => {
-        const button = byId(buttonId);
-        button?.addEventListener("click", async () => {
-            executePrompt(prompt);
-        }, {signal: aiPromptController.signal});
-    };
-
-    attachQuickPromptListener("quickReply", "write a quick reply to this email");
-    attachQuickPromptListener("respondAccept", "accept");
-    attachQuickPromptListener("respondDecline", "decline");
-
-    attachQuickPromptListener("polishDraft", "polish this");
-    attachQuickPromptListener("formalizeDraft", "formalize this");
-    attachQuickPromptListener("shortenDraft", "shorten this");
-    attachQuickPromptListener("lengthenDraft", "lengthen this");
-
-    const $insertDraft = document.getElementById("insertDraft");
-    $insertDraft?.addEventListener("click", async () => {
-        const responseText = conversationHistory.at(-1)?.parts[0]?.text || "";
-        if (responseText) {
-            if (params.source == "gmail-page") {
-                console.log("send ai draft");
-
-                // get sender info was added to message
-                chrome.tabs.sendMessage(params.sender.tab.id, {
-                    command: "insertAIDraft",
-                    responseText: responseText
-                }).then(() => {
-                    if (chrome.runtime.lastError) {
-                        console.error('Error inserting response:', chrome.runtime.lastError);
-                        alert('Error inserting response: ' + chrome.runtime.lastError.message);
-                    } else {
-                        window.close();
-                    }
-                });
-            } else {
-                const $replyTextArea = getReplyTextArea();
-                $replyTextArea.value = responseText;
-                showOpenEmailSection(() => {
-                    replyButtonClickHandler();
-                });
-            }
-        }
-    }, {signal: aiPromptController.signal});
-
-    aiPromptController.signal.addEventListener("abort", () => {
-        clearPromptAudioStateInterval();
-        updatePromptAudioButton();
-    }, {once: true});
 }
 
 function getMailNode(mail) {
@@ -4966,11 +4423,19 @@ function showBackToInboxMessage() {
 }
 
 function setAccountHeaderColor($account, color) {
+    const $header = $account.querySelector(".accountHeader");
     if (color) {
-        $account.querySelector(".accountHeader").style.setProperty('background-color', color); // 'important'
+        $header.style.setProperty('background-color', color); // 'important'
     }
-    const computedBgColor = getComputedStyle($account.querySelector(".accountHeader")).backgroundColor;
-    $account.querySelector(".accountHeader").classList.toggle("dark-bg", !isColorTooLight(computedBgColor, 0.60));
+    let computedBgColor = getComputedStyle($header).backgroundColor;
+    if (computedBgColor === "transparent" || computedBgColor === "rgba(0, 0, 0, 0)" || computedBgColor === "rgba(0,0,0,0)") {
+        computedBgColor = getComputedStyle(byId("inboxSection")).backgroundColor;
+    }
+    $header.classList.toggle("dark-bg", !isColorTooLight(computedBgColor, 0.60));
+}
+
+function refreshAccountHeaderColors() {
+    selectorAll("#inbox .account").forEach($account => setAccountHeaderColor($account));
 }
 
 async function toggleSpamFolder(account) {
@@ -5020,11 +4485,6 @@ async function renderAccounts() {
 			console.error("has not been identified: " + account.getEmail());
 		} else {
 			const $account = initTemplate("accountTemplate").firstElementChild;
-
-            if (await storage.get("donationClicked")) {
-                $account.querySelectorAll("[contribute]").forEach(el => el.removeAttribute("contribute"));
-                removeAllNodes($account.querySelectorAll("[contribute-tooltip]"));
-            }
 			
 			$inbox.append($account);
 			
@@ -5176,34 +4636,30 @@ async function renderAccounts() {
                 
                 onClick($account.querySelector(".alias"), async function() {
                     closeMenu(this);
-                    if (await donationClicked("alias")) {
-                        const $dialog = initTemplate("aliasDialogTemplate");
-                        const response = openDialog($dialog, {cancel: true});
+                    const $dialog = initTemplate("aliasDialogTemplate");
+                    const response = openDialog($dialog, {cancel: true});
 
-                        const newAlias = byId("newAlias");
-                        newAlias.value = await account.getEmailDisplayName();
-                        replaceEventListeners(newAlias, "keydown", function(e) {
-                            if (e.key == 'Enter' && !e.isComposing) {
-                                updateAlias(newAlias.value);
-                                this.closest("dialog").close("ok");
-                            }
-                        });
-
-                        if (await response == "ok") {
+                    const newAlias = byId("newAlias");
+                    newAlias.value = await account.getEmailDisplayName();
+                    replaceEventListeners(newAlias, "keydown", function(e) {
+                        if (e.key == 'Enter' && !e.isComposing) {
                             updateAlias(newAlias.value);
+                            this.closest("dialog").close("ok");
                         }
+                    });
+
+                    if (await response == "ok") {
+                        updateAlias(newAlias.value);
                     }
                 });
 
                 onClick($account.querySelector(".colors"), async function() {
                     closeMenu(this);
-                    if (await donationClicked("colors")) {
-                        const color = await openColorChooser();
-                        account.saveSetting("accountColor", color);
-                        setAccountHeaderColor($account, color);
-                        const $accountAvatar = getAccountAvatar(account);
-                        setAccountAvatar($account, $accountAvatar);
-                    }
+                    const color = await openColorChooser();
+                    account.saveSetting("accountColor", color);
+                    setAccountHeaderColor($account, color);
+                    const $accountAvatar = getAccountAvatar(account);
+                    setAccountAvatar($account, $accountAvatar);
                 });
                 
                 const profileInfo = await account.getSetting("profileInfo");
@@ -5217,12 +4673,10 @@ async function renderAccounts() {
                 } else {
                     onClick($account.querySelector(".setAccountIcon"), async function() {
                         closeMenu(this);
-                        if (await donationClicked("setAccountIcon")) {
-                            const tokenResponse = await requestPermission({ email: account.getEmail(), initOAuthProfiles: true, useGoogleAccountsSignIn: true });
-                            if (tokenResponse) {
-                                refresh();
-                                showToast(getMessage("profileLoaded"));
-                            }
+                        const tokenResponse = await requestPermission({ email: account.getEmail(), initOAuthProfiles: true, useGoogleAccountsSignIn: true });
+                        if (tokenResponse) {
+                            refresh();
+                            showToast(getMessage("profileLoaded"));
                         }
                     });
                 }
@@ -6004,7 +5458,6 @@ function showSkinsDialog() {
 	showSpinner();
 	
 	Controller.getSkins().then(async skins => {
-        const donationClickedFlag = await storage.get("donationClicked");
 		const $dialog = initTemplate("skinsDialogTemplate");
 		const $availableSkins = $dialog.querySelector("#availableSkins");
         emptyNode($availableSkins);
@@ -6037,7 +5490,7 @@ function showSkinsDialog() {
 					}).catch(error => {
 						showError(error);
 					});
-				} else if (donationClickedFlag) {
+				} else {
                     console.log("add skin");
                     $addButton.classList.add("selected");
                     addSkin(skin);
@@ -6047,9 +5500,6 @@ function showSkinsDialog() {
                     }).catch(error => {
                         showError(error);
                     });
-				} else {
-                    $addButton.checked = false;
-                    openContributeDialog("skins");
                 }
 
                 //$paperItem.removeAttribute("focused");
@@ -6187,27 +5637,23 @@ function showSkinsDialog() {
                 title: getMessage("nightMode"),
                 icon: "watch-later",
                 onClick: async function() {
-                    if (donationClickedFlag) {
-                        attemptedToAddSkin = false;
+                    attemptedToAddSkin = false;
 
-                        const $paperItem = selector("#skinsDialog #availableSkins j-item.selected");
-                        if ($paperItem) {
-                            const skin = getSkin(skins, $paperItem);
-                            const nightModeSkin = await storage.get("nightModeSkin");
+                    const $paperItem = selector("#skinsDialog #availableSkins j-item.selected");
+                    if ($paperItem) {
+                        const skin = getSkin(skins, $paperItem);
+                        const nightModeSkin = await storage.get("nightModeSkin");
 
-                            byId("nightModeIcon")?.remove();
+                        byId("nightModeIcon")?.remove();
 
-                            if (nightModeSkin?.id == skin.id) {
-                                storage.remove("nightModeSkin");
-                            } else {
-                                storage.set("nightModeSkin", skin);
-                                addNightModeIcon($paperItem);
-                            }
+                        if (nightModeSkin?.id == skin.id) {
+                            storage.remove("nightModeSkin");
                         } else {
-                            niceAlert("Select a theme first to set as night mode.");
+                            storage.set("nightModeSkin", skin);
+                            addNightModeIcon($paperItem);
                         }
                     } else {
-                        openContributeDialog("nightMode");
+                        niceAlert("Select a theme first to set as night mode.");
                     }
                 }
             }, {
@@ -6215,12 +5661,10 @@ function showSkinsDialog() {
                 icon: "format-color-fill",
                 onClick: async function() {
                     const color = await openColorChooser();
-                    if (await donationClicked("background-color")) {
-                        setPopupBgColor(color);
-                        await storage.set("popup-bg-color", color);
-                        if (document.body.classList.contains("background-skin")) {
-                            showToast("Remove image to see background color.");
-                        }
+                    setPopupBgColor(color);
+                    await storage.set("popup-bg-color", color);
+                    if (document.body.classList.contains("background-skin")) {
+                        showToast("Remove image to see background color.");
                     }
                 }
             }, {
@@ -6288,9 +5732,6 @@ function showSkinsDialog() {
                                         css: textarea.value,
                                         image: customBackgroundImageUrl.value
                                     });
-                                    if (!await storage.get("donationClicked")) {
-                                        showToast(getMessage("donationRequired"));
-                                    }
                                 }
                             }
                         }, {
@@ -6298,19 +5739,11 @@ function showSkinsDialog() {
                             primary: true,
                             onClick: async function(dialog) {
                                 if (await canLoadBackgroundImage()) {
-                                    if (donationClickedFlag) {
-                                        customSkin.css = textarea.value;
-                                        customSkin.image = customBackgroundImageUrl.value;
-                                        
-                                        addSkin(customSkin);
-                                        await storage.set("customSkin", customSkin);
-                                    } else {
-                                        textarea.value = "";
-                                        removeSkin(customSkin);
-                                        if (!donationClickedFlag) {
-                                            showToast(getMessage("donationRequired"));
-                                        }
-                                    }
+                                    customSkin.css = textarea.value;
+                                    customSkin.image = customBackgroundImageUrl.value;
+
+                                    addSkin(customSkin);
+                                    await storage.set("customSkin", customSkin);
                                     dialog.close();
                                 }
                             }
@@ -6487,6 +5920,7 @@ async function initNightMode() {
 }
 
 async function init() {
+    await initColorScheme();
     bgObjectsReady = await getBGObjects();
 
     document.body.classList.add(
@@ -6571,24 +6005,6 @@ async function init() {
 
     const scrollArea = selector("#inbox");
     //addMyScrollbars(scrollArea, scrollArea.shadowRoot);
-
-    if (skinsSettings) {
-		docReady().then(async () => {
-            const popupBgColor = await storage.get("popup-bg-color");
-			setPopupBgColor(popupBgColor);
-
-			skinsSettings.forEach(skin => {
-				addSkin(skin);
-			});
-
-            initNightMode();
-            setInterval(initNightMode, minutes(1));
-
-			addSkin(await storage.get("customSkin"));
-		});
-
-        //maxHeightOfPopup()
-    }
 
     // Had to move this code here for some reason (probably before polymer loaded)
     if (accounts.length >= 2) {
@@ -6858,52 +6274,6 @@ async function init() {
 		}
 	});
 
-	if (await storage.get("removeShareLinks")) {
-        hide(".share-button");
-	}
-
-    const $shareButton = selector(".share-button");
-    if ($shareButton) {
-        $shareButton.addEventListener("mouseup", function() {
-            maxHeightOfPopup();
-        });
-    
-        $shareButton.addEventListener("click", async function() {
-            await storage.enable("followMeClicked");
-
-            const shareMenu = byId("share-menu");
-            
-            onClickReplace("#share-menu j-icon-item", event => {
-                const value = event.currentTarget.id;
-                sendGA('shareMenu', value);
-                
-                if (value == "facebook") {
-                    //openUrl("https://www.facebook.com/thegreenprogrammer");
-                    openUrl(`https://www.facebook.com/sharer/sharer.php?u=${encodeURIComponent("https://jasonsavard.com/Checker-Plus-for-Gmail?ref=shareMenu")}`);
-                } else if (value == "twitter") {
-                    //openUrl("https://twitter.com/JasonSavard");
-                    openUrl(`https://twitter.com/intent/tweet?text=${encodeURIComponent("Check out Checker Plus for Gmail")}&url=${encodeURIComponent("https://jasonsavard.com/Checker-Plus-for-Gmail?ref=shareMenu")}`);
-                } else if (value == "linkedin") {
-                    //openUrl("https://www.linkedin.com/in/jasonsavard");
-                    openUrl(`https://www.linkedin.com/shareArticle?mini=true&url=${encodeURIComponent("https://jasonsavard.com/Checker-Plus-for-Gmail?ref=shareMenu")}`);
-                } else if (value == "email-subscription") {
-                    openUrl("https://jasonsavard.com/blog/?show-email-subscription=true");
-                } else if (value == "share-by-email") {
-                    const params = {
-                        subject: "Check out Checker Plus for Gmail",
-                        message: "https://jasonsavard.com/Checker-Plus-for-Gmail?ref=shareMenu",
-                    };
-                    accounts[0].openCompose(params);
-                } else if (value == "copy-link") {
-                    const url = "https://jasonsavard.com/Checker-Plus-for-Gmail?ref=shareMenu";
-                    navigator.clipboard.writeText(url);
-                    showToast(getMessage("done"));
-                    shareMenu.hidePopover();
-                }
-            });
-        });
-    }
-
 	onClick("#refresh", function() {
         hideToast();
         // double click
@@ -7021,6 +6391,16 @@ async function init() {
     });
     
     initSwitchMenuItem();
+
+    await updateThemeToggle();
+    onClick(".themeToggle", async function() {
+        closeMenu(this);
+        await storage.set("darkMode", await isDarkMode() ? "light" : "dark");
+        await initColorScheme();
+        initDarkFlags();
+        refreshAccountHeaderColors();
+        await updateThemeToggle();
+    });
     
     onClick(".popout", function() {
         openUrl(getPopupFile());
@@ -7106,27 +6486,8 @@ async function init() {
         openDialog($dialog);
     });
     
-    onClick(".skins", function() {
-        closeMenu(this);
-        showSkinsDialog();
-        sendGA('topbar', 'skins');
-    });
-
     onClick(".options", function() {
         openUrl("options.html?ref=popup");
-    });
-
-    onClick(".changelog", async function() {
-        await storage.remove("_lastBigUpdate");
-        openChangelog("GmailCheckerOptionsMenu");
-    });
-
-    onClick(".contribute", function() {
-        openUrl("contribute.html?ref=GmailCheckerOptionsMenu");
-    });
-
-    onClick(".discoverMyApps", function() {
-        openUrl("https://jasonsavard.com?ref=GmailCheckerOptionsMenu");
     });
 
     onClick(".feedback", function() {
@@ -7137,72 +6498,9 @@ async function init() {
         openUrl("https://jasonsavard.com/?followMe=true&ref=GmailCheckerOptionsMenu");
     });
 
-    onClick(".aboutMe", function() {
-        openUrl("https://jasonsavard.com/about?ref=GmailCheckerOptionsMenu");
-    });
-
-    onClick(".checker-plus-compose-options", function() {
-        openUrl("options.html#compose");
-    });
-
-    onClick(".checker-plus-compose-help", function() {
-        openUrl("https://jasonsavard.com/wiki/Checker_Plus_Compose?ref=AIComposeOptionsMenu");
-    });
-
-    onClick(".help", function() {
-        openUrl("https://jasonsavard.com/wiki/Checker_Plus_for_Gmail?ref=GmailCheckerOptionsMenu");
-    });
-	
 	onClick(".close", function() {
 		window.close();
 	});
-	
-	if (await daysElapsedSinceFirstInstalled() >= UserNoticeSchedule.DAYS_BEFORE_SHOWING_FOLLOW_ME && !await storage.get("followMeClicked")) {
-        let expired = false;
-        const followMeShownDate = await storage.get("followMeShownDate");
-		if (followMeShownDate) {
-			if (followMeShownDate.diffInDays() <= -UserNoticeSchedule.DURATION_FOR_SHOWING_FOLLOW_ME) {
-				expired = true;
-			}
-		} else {
-			storage.setDate("followMeShownDate");
-		}
-		if (!expired) {
-			selector(".share-button")?.classList.add("swing");
-		}
-	}
-
-    const $newsNotification = byId("newsNotification");
-    const $newsNotificationReducedDonationMessage = byId("newsNotificationReducedDonationMessage")
-
-    if (await shouldShowExtraFeature()) {
-        $newsNotification.setAttribute("icon", "theme");
-        onClick($newsNotification, () => {
-            maxHeightOfPopup();
-            showSkinsDialog();
-        });
-        show($newsNotification);
-        $newsNotificationReducedDonationMessage.textContent = getMessage("addSkinsOrThemes");
-        show($newsNotificationReducedDonationMessage);
-    } else if (await shouldShowReducedDonationMsg(true)) {
-        onClick($newsNotification, () => {
-            openUrl("contribute.html?ref=reducedDonationFromPopup");
-        });
-        show($newsNotification);
-        Controller.getMinimumPayment().then(minPaymentObj => {
-            const reducedDonationLine1 = getMessage("reducedDonationAd_popup_line1");
-            const reducedDonationLine2 = getMessage("reducedDonationAd_popup_line2", [getMessage("extraFeatures"), formatCurrency(minPaymentObj.getOneTimeReducedPayment())]);
-            setSafeHTML($newsNotificationReducedDonationMessage, `${reducedDonationLine1}<br>${reducedDonationLine2}`);
-            show($newsNotificationReducedDonationMessage);
-        });
-    } else if (await storage.get("_lastBigUpdate")) {
-        onClick($newsNotification, async () => {
-            await storage.remove("_lastBigUpdate");
-            openChangelog("bigUpdateFromPopupWindow")
-        });
-        show($newsNotification);
-        show("#newsNotificationBigUpdateMessage");
-    }
 
 	isDND().then(async dndState => {
 		if (dndState) {

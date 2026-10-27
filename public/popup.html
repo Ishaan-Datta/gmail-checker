@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<html>
+<html color-scheme="dark">
 <head>
 	<title>Checker Plus for Gmail</title>
 	<meta http-equiv="Content-Type" content="text/html; charset=UTF-8" />
@@ -19,6 +19,7 @@
             --inbox-mail-action-buttons-narrow-position: 10px;
             --skin-water-position: 8px;
             --skin-translate-add-button: -33px;
+			--main-box-shadow: none;
 		}
 
         :root[dir='rtl'] {
@@ -193,10 +194,6 @@
 
 		.external-link {opacity:0.5;margin-inline-start: 7px}
 
-        [contribute] {
-            opacity: 0.5;
-        }
-
 		#prevMail:not(.visible),
         #nextMail:not(.visible) {opacity:0.2}
 		
@@ -333,22 +330,6 @@
             justify-content: space-between;
         }
 
-		@-webkit-keyframes swing {
-			0%   {transform: rotate(0deg)}
-			25%  {transform: rotate(-15deg)}
-            75%  {transform: rotate(15deg)}
-			100% {transform: rotate(0deg)}
-		}
-
-		.share-button.swing {color:blue}
-
-		.swing {
-			animation: 0.7s ease-in-out 0s normal none 3 swing;
-			transform-origin: center top;
-		}
-		
-		#newsNotification {--icon-color:green}
-		
 		.account {transition:opacity 0.15s ease-in-out}
         .account:not(.hasUnread) .markAllAsSpamButton,
 		.account:not(.hasUnread) .markAllAsReadButton,
@@ -401,17 +382,17 @@
 		.accountError {padding:4px}
 
         body.popup .accountHeader {
-            color: black;
-            j-button {
-                --icon-color: black;
-            }
             background-color: var(--primary-background-color);
-            &.dark-bg {
-                color: white;
-                & j-button {
-                    --icon-color: white;
-                }
-            }
+            color: black;
+        }
+        body.popup .accountHeader j-button {
+            --icon-color: black;
+        }
+        body.popup .accountHeader.dark-bg {
+            color: white;
+        }
+        body.popup .accountHeader.dark-bg j-button {
+            --icon-color: white;
         }
 
         body.background-skin .accountHeader {
@@ -425,7 +406,7 @@
             margin: 11px;
         }
 
-        html:not(.dark-background) {
+        :root[color-scheme='light']:not(.dark-background):not(.apply-dark-theme) {
             --main-box-shadow: 0px 0px 20px 0px rgb(219 219 219 / 50%);
         }
 
@@ -452,7 +433,7 @@
         }
 
         .mail.active {
-            box-shadow: 0px 0px 0px 1px rgb(193 193 193 / 50%)
+            box-shadow: 0 0 0 1px var(--border-color);
         }
 
         .mail.swiping::before, .mail.swiping::after {
@@ -724,7 +705,7 @@
         }
 
         :root[color-scheme='dark'] {
-            .messageBody, #emailContext {
+            .messageBody {
                 color: black;
                 padding: 5px;
                 border-radius: 8px;
@@ -874,18 +855,6 @@
             margin:0 5px;
         }
 
-        #ai-compose-in-reply-button {
-            display: none;
-        }
-
-        #replyArea .ai-compose-button {
-            --button-padding: 9px 0px;
-        }
-
-        #replyArea:not(.show-checker-plus-compose) .ai-compose-button {
-            display: none !important;
-        }
-
         #replyArea .sendButtons #send {
             justify-content: center;
             min-width: 100px;
@@ -908,10 +877,6 @@
 		#replyArea.clicked #replyTo {display:block}
 		#replyArea.clicked #replyButtons {display:none}
 		#replyArea.clicked .sendButtons {display:flex}
-        #replyArea.clicked #ai-compose-in-reply-button {
-            display: block;
-        }
-
         /* less room needed for the email content when the popup window is short */
         @media (max-height: 500px) {
             #openEmailSection footer {
@@ -1169,173 +1134,6 @@
 		.page:first-child {transform: translateX(-100%)}
 		.page.active {transform: translateX(0)}
 
-        @keyframes rotateQuarterCircle {
-            0% { transform: rotate(0deg); }
-            100% { transform: rotate(360deg); }
-        }
-		
-        #AIComposeSection {
-            display: flex;
-            flex-direction: column;
-
-            header, footer {
-                flex-shrink: 0;
-            }
-
-            #emailContextWrapper,
-            .draft-box {
-                xxbox-sizing: border-box;
-                xxwidth: 100%;
-                xxoverflow: auto;
-                xxpadding: 8px;
-            }
-
-            #AIComposeMainArea {
-                flex-grow: 1;
-                overflow-y: auto;
-                display: flex;
-                flex-direction: column;
-                gap: 20px;
-
-                .section-label {
-                    opacity: 0.7;
-                    font-size: 12px;
-                    font-weight: 600;
-                    margin-bottom: 6px;
-                }
-
-                .section {
-                    flex-direction: column;
-                }
-
-                #emailContextSection {
-                    display: flex;
-                    gap: 6px;
-                    flex: 1;
-
-                    summary {
-                        cursor: pointer;
-                    }
-
-                    :is(body.prompted, body.draft-with-no-prompts-yet) & {
-                        flex: 0 0 auto;
-                    }
-
-                    html.side-panel &,
-                    body.new-composition & {
-                        visibility: hidden;
-                    }
-
-                    #emailContextWrapper {
-                        resize: none;
-                        border-radius: 6px;
-                    }
-                }
-            }
-
-            #AIComposeMainArea,
-            footer {
-                padding: 20px;
-            }
-
-            #draftSection {
-                flex-direction: column;
-                #draft {
-                    padding: 14px;
-                }
-            }
-
-            #draftSection,
-            #draftActionsWrapper {
-                display: none;
-
-                :is(body.prompted, body.draft-with-no-prompts-yet) & {
-                    display: flex;
-                }
-            }
-
-            .draft-with-no-prompts-yet & #insertDraft {
-                display: none;
-            }
-
-            footer .buttons {
-                display: flex;
-                gap: 8px;
-                xxjustify-content: center; /* flex-end to align right */
-                flex-wrap: wrap; /* for sidepanel mainly */
-                align-items: center;
-                margin-block: 15px;
-            }
-
-            #quickReplyWrapper {
-                justify-content: start;
-            }
-
-            :is(body.prompted, body.draft-with-no-prompts-yet, body.new-composition) & #quickReplyWrapper {
-                display: none;
-            }
-
-            #stop-prompt {
-                display: none;
-            }
-
-            #replyPromptIcon {
-                position: absolute;
-                inset-inline-start: 12px;
-                top: 8px;
-                font-size: 20px;
-            }
-
-            #thinkingIndicator {
-                display: none;
-                position: absolute;
-                inset-inline-start: 6px;
-                top: 6px;
-                width: 32px;
-                height: 32px;
-                border-radius: 50%;
-                border: 3px solid transparent;
-                border-top-color: var(--focus-visible-color);
-                border-right-color: var(--focus-visible-color);
-                opacity: 0.6;
-                animation: rotateQuarterCircle 1s linear infinite;
-            }
-
-            body.prompting & {
-                #send-prompt {
-                    display: none;
-                }
-
-                #thinkingIndicator,
-                #stop-prompt {
-                    display: block;
-                }
-
-                #replyPromptTextarea {
-                    caret-color: transparent;
-                }
-            }
-
-            #replyPromptWrapper {
-                display: flex;
-                flex-direction: row;
-                gap: 10px;
-                align-items: center;
-                position: relative;
-
-                #replyPromptTextarea {
-                    box-sizing: border-box;
-                    width: 100%;
-                    height: 74px;
-                    resize: none;
-                    padding: 8px;
-                    padding-top: 12px;
-                    padding-inline-start: 50px;
-                    font-size: 16px;
-                }
-            }
-        }
-		
 		.DTH {border-bottom:1px dashed black;color:black;text-decoration:none}
 		a.DTH:-webkit-any-link {
   			color: inherit;
@@ -1437,41 +1235,6 @@
                     </nav>
                     
                     <div class="utility-items">
-                        <j-button id="newsNotification" icon="new-releases" hidden></j-button>
-                        <j-tooltip for="newsNotification" animation-delay="100">
-                            <div id="newsNotificationReducedDonationMessage" hidden style="text-align:center; white-space: nowrap; line-height: 1.2">Good news</div>
-                            <div id="newsNotificationBigUpdateMessage" hidden style="text-align:center"><span msg="extensionUpdated">big update</span></div>
-                        </j-tooltip>
-
-                        <j-button id="share-icon-button" class="share-button" icon="share" popovertarget-id="share-menu"></j-button>
-                        <j-listbox id="share-menu" popover position="center">
-                            <j-icon-item id="facebook">
-                                <j-icon icon="facebook"></j-icon>
-                                <span>Facebook</span>
-                            </j-icon-item>
-                            <j-icon-item id="twitter">
-                                <j-icon icon="twitter"></j-icon>
-                                <span>Twitter</span>
-                            </j-icon-item>
-                            <j-icon-item id="linkedin">
-                                <j-icon icon="linkedin"></j-icon>
-                                <span>LinkedIn</span>
-                            </j-icon-item>
-                            <j-icon-item id="share-by-email">
-                                <j-icon icon="mail" style="color:#666"></j-icon>
-                                <span msg="email">Email</span>
-                            </j-icon-item>
-                            <j-icon-item id="email-subscription">
-                                <j-icon icon="markunread-mailbox" style="color:#666"></j-icon>
-                                <span>Subscribe</span>
-                            </j-icon-item>
-                            <j-icon-item id="copy-link">
-                                <j-icon icon="link" style="color:#666"></j-icon>
-                                <span>Copy Link</span>
-                            </j-icon-item>
-                        </j-listbox>
-                        <j-tooltip for="share-icon-button" animation-delay="0"><span msg="share">share</span></j-tooltip>
-
                         <j-button id="refresh" icon="refresh" msgTitle="refresh"></j-button>
                         <j-button id="maximize" icon="open-in-browser" msgTitle="openGmailTab"></j-button>
                         <j-button id="mainOptions" icon="more-vert" msgTitle="options" popovertarget-id="options-menu"></j-button>
@@ -1502,17 +1265,11 @@
                                 <j-icon icon="format-line-spacing"></j-icon>
                                 <span msg="displayDensity"></span>
                             </j-icon-item>
-                            <j-icon-item class="skins">
-                                <j-icon icon="format-paint"></j-icon>
-                                <span msg="addSkinsOrThemes"></span>
+                            <j-icon-item class="themeToggle">
+                                <j-icon icon="brightness-4"></j-icon>
+                                <span class="themeToggleLabel"></span>
                             </j-icon-item>
 
-                            <j-item class="separator" disabled></j-item>
-                            <j-item class="contribute"><span msg="contribute">contribute</span></j-item>
-                            <j-item class="changelog"><span msg="changelog">Changelog</span></j-item>
-                            <j-item class="discoverMyApps"><span msg="discoverMyApps">discoverMyApps</span></j-item>
-                            <j-item class="aboutMe"><span msg="aboutMe">about me</span></j-item>
-                            <j-item class="help"><span msg="help">help</span></j-item>
                         </j-listbox>
                     </div>
                     <j-button class="close" icon="close"></j-button>
@@ -1569,21 +1326,18 @@
                                     <span msg="copyEmailAddress"></span>
                                 </j-icon-item>
                                 <j-item class="separator" disabled></j-item>
-                                <j-icon-item class="alias" contribute>
+                                <j-icon-item class="alias">
                                     <j-icon icon="text-format"></j-icon>
                                     <span msg="alias"></span>...
                                 </j-icon-item>
-                                <j-tooltip animation-delay="0" position="end" msg="donationRequired" contribute-tooltip>must contributetee</j-tooltip>
-                                <j-icon-item class="colors" contribute>
+                                <j-icon-item class="colors">
                                     <j-icon icon="palette"></j-icon>
                                     <span msg="colors"></span>...
                                 </j-icon-item>
-                                <j-tooltip animation-delay="0" position="end" msg="donationRequired" contribute-tooltip>must contributetee</j-tooltip>
-                                <j-icon-item class="setAccountIcon" contribute>
+                                <j-icon-item class="setAccountIcon">
                                     <j-icon icon="account-circle"></j-icon>
                                     <span class="setAccountIconLabel" msg="setAccountIcon"></span>
                                 </j-icon-item>
-                                <j-tooltip animation-delay="0" position="end" msg="donationRequired" contribute-tooltip>must contributetee</j-tooltip>
                                 <j-icon-item class="showContactPhotos">
                                     <j-icon icon="account-circle"></j-icon>
                                     <span msg="showContactPhotos"></span>
@@ -1665,80 +1419,6 @@
                 </div>
 
             </div>
-        </div>
-
-        <div id="AIComposeSection" class="page">
-            <header class="site-header" no-bg-color>
-                <div class="header-content">
-                    <div class="header-start">
-                        <j-button id="ai-compose-back" icon="arrow-back" role="button" aria-label="search"></j-button>
-                        <div class="logo-and-title">
-                            <img class="logo" src="/images/icons/icon_64.png"/>
-                            <a main-title href="#">Checker Plus for Gmail</a>
-                        </div>
-                    </div>
-
-                    <nav class="primary-nav" aria-label="Main Navigation">
-                    </nav>
-                    
-                    <div class="utility-items">
-                        <j-button id="stop-ai-prompt-audio" class="filled" icon="pause" title="Stop audio playback" aria-label="Stop audio playback" hidden></j-button>
-                        <j-button icon="more-vert" msgTitle="options" popovertarget-id="ai-options-menu"></j-button>
-                        <j-listbox id="ai-options-menu" popover>
-                            <j-icon-item class="checker-plus-compose-options">
-                                <j-icon icon="settings"></j-icon>
-                                <span msg="options"></span>
-                            </j-icon-item>
-                            <j-item id="ai-compose-listen-toggle">
-                                <span>Listen to response</span>
-                                <span id="ai-compose-listen-toggle-state" style="margin-inline-start:8px;opacity:.75">On</span>
-                            </j-item>
-                            <j-item class="separator" disabled></j-item>
-                            <j-item class="contribute"><span msg="contribute">contribute</span></j-item>
-                            <j-item class="checker-plus-compose-help"><span msg="help">help</span></j-item>
-                        </j-listbox>
-                    </div>
-                    <j-button class="close" icon="close"></j-button>
-                </div>
-            </header>
-
-            <div id="AIComposeMainArea">
-                <details id="emailContextSection" class="section" no-animation>
-                    <summary id="emailContextLabel" class="section-label">Email context</summary>
-                    <div id="emailContextWrapper">
-                        <div id="emailContext" readonly></div>
-                    </div>
-                </details>
-
-                <div id="draftSection">
-                    <div class="section-label" style="margin-inline-start: 13px;" msg="draft">Draft</div>
-                    <div id="draft" class="draft-box card"></div>
-                </div>
-            </div>
-
-            <footer>
-                <div id="quickReplyWrapper" class="buttons">
-                    <j-button id="quickReply" class="outline small" msg="quickReply" style="padding: 1px;">Quick Reply</j-button>
-                    <j-button id="respondAccept" class="outline small" msg="accept" icon="thumb-up">Accept</j-button>
-                    <j-button id="respondDecline" class="outline small" msg="decline" icon="thumb-down">Decline</j-button>
-                </div>
-
-                <div id="draftActionsWrapper" class="buttons">
-                    <j-button id="polishDraft" class="small outline" icon="magic-wand" msg="polish">Polish</j-button>
-                    <j-button id="formalizeDraft" class="small outline" icon="work" msg="formalize">Formalize</j-button>
-                    <j-button id="shortenDraft" class="small outline" icon="unfold-less" msg="shorten">Shorten</j-button>
-                    <j-button id="lengthenDraft" class="small outline" icon="unfold-more" msg="elaborate">Elaborate</j-button>
-                    <j-button id="insertDraft" class="colored outline" icon="arrow-downward" msg="insertDraft">Insert draft</j-button>
-                </div>
-
-                <div id="replyPromptWrapper">
-                    <div id="replyPromptIcon">✨</div>
-                    <div id="thinkingIndicator"></div>
-                    <textarea id="replyPromptTextarea" maxlength="1000" msgPlaceholder="brieflyWriteWhatYouWantToSay"></textarea>
-                    <j-button id="send-prompt" icon="arrow-upward" class="filled"></j-button>
-                    <j-button id="stop-prompt" icon="stop" class="colored"></j-button>
-                </div>
-            </footer>
         </div>
 
         <div id="openEmailSection" class="page">
@@ -1877,11 +1557,7 @@
                             <j-button id="reply-button" class="outline" icon="reply" msg="reply">Reply</j-button>
                             <j-button id="forward" class="outline" icon="forward" msg="forward">Forward</j-button>
                             <j-button id="add-reaction" icon="tag-faces" msgTitle="addReaction" popovertarget-id="emoji-popover"></j-button>
-                            <j-button class="ai-compose-button">✨</j-button>
-                            <j-tooltip msg="checkerPlusCompose">Checker Plus Compose</j-tooltip>
                         </div>
-                        <j-button id="ai-compose-in-reply-button" class="ai-compose-button">✨</j-button>
-                        <j-tooltip position="end" msg="checkerPlusCompose">Checker Plus Compose</j-tooltip>
                         <div class="sendButtons layout vertical">
                             <j-button id="send" class="colored sendButton" class="filled" icon="send" button-look></j-button>
                             <j-button id="sendAndArchive" class="colored sendButton" hidden class="filled">send and archive</j-button>

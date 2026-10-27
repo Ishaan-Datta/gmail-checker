@@ -2088,8 +2088,7 @@ async function getColorSchemeSetting() {
         } else if (darkMode === "system") {
             return "system";
         } else {
-            // default to light
-            return "light";
+            return "dark";
         }
     } else if (localStorage["color-scheme"] === "dark") {
         return "dark";

@@ -900,10 +900,6 @@ function getYouTubeEmbedUrl(url) {
         chrome.tabs.create({url:"https://jasonsavard.com/Explain-and-Send-Screenshots?ref=contributePage"});
 	});
 
-    onClick(".checkerPlusCompose", () => {
-        chrome.tabs.create({url:"https://jasonsavard.com/wiki/Checker_Plus_Compose?ref=contributePage"});
-    });
-
     onClick(".support", () => {
         chrome.tabs.create({url:"https://jasonsavard.com/forum/?ref=contributePage"});
     });

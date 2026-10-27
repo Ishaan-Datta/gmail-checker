@@ -26,13 +26,7 @@ const ContentScriptIds = {
         host: "https://mail.google.com/mail/u/*",
         id: "gmailPageScript",
         js: "js/gmail-unread-count-context.js",
-    },
-    GMAIL_AI_COMPOSE: {
-        host: "https://mail.google.com/mail/u/*",
-        id: "gmailComposerScript",
-        js: "js/gmail-composer-context.js",
-        css: 'css/gmail-composer-context.css'
-    },
+    }
 };
 
 /* MUST be synced with input value='???' in options.html */
@@ -338,7 +332,6 @@ Urls.ExtensionConflict = "https://jasonsavard.com/wiki/Extension_Conflict";
 Urls.CorruptProfile = "https://jasonsavard.com/wiki/Corrupt_browser_profile";
 Urls.OauthToken = "https://extensions-auth.uc.r.appspot.com/oauthToken";
 Urls.LinkEmailToRegistration = "https://fcm-450788627700.us-central1.run.app/ajax";
-Urls.AICompose = "https://default-102381006486.us-central1.run.app"; // Proxy server to secure API keys
 
 var VOICE_MESSAGE_FILENAME_PREFIX = "voice-message";
 var VIDEO_MESSAGE_FILENAME_PREFIX = "video-message";
@@ -365,6 +358,7 @@ const CONTACTS_API_HEADER = {
 
 var DEFAULT_SETTINGS = {
   "language": getPreferredLanguage(),
+  "darkMode": "dark",
   "_newestMail": {},
   "gmailSettings": {},
   "animateButtonIcon": true,
@@ -437,7 +431,6 @@ var DEFAULT_SETTINGS = {
   "notificationDisplay": "from|subject|message",
   "notificationDisplayName": "firstAndLastName",
   "popupWindowView": "default",
-  "extensionUpdates": "interesting",
   "maxEmailsToShowPerAccount": 20,
   "showCheckerPlusButtonsOnlyOnHover": true,
   "clickingCheckerPlusLogo": "openHelp",
@@ -474,8 +467,6 @@ var DEFAULT_SETTINGS = {
   "dnd-by-account": true,
   "deleteAfterOTP": true,
   "translationSettings": {},
-  "showCheckerPlusComposeInPopup": true,
-  "openCheckerPlusComposeInGmailAction": "popupWindow",
 };
 
 const DO_NOT_EXPORT = [
@@ -1534,74 +1525,6 @@ async function insertSpeechRecognition(tabId) {
         console.warn(error);
     }
 }
-
-async function registerAICompose() {
-    console.log("registerAICompose");
-    try {
-        chrome.scripting.registerContentScripts([{
-            id: ContentScriptIds.GMAIL_AI_COMPOSE.id,
-            matches: [ContentScriptIds.GMAIL_AI_COMPOSE.host],
-            js: [ContentScriptIds.GMAIL_AI_COMPOSE.js]
-        }]).catch(error => {
-            console.warn("Error registering AI reply content script: " + error);
-        });
-    
-        for (const tab of await chrome.tabs.query({url: ContentScriptIds.GMAIL_AI_COMPOSE.host})) {
-            await chrome.scripting.insertCSS({
-                target: {tabId: tab.id},
-                files: [ContentScriptIds.GMAIL_AI_COMPOSE.css],
-            });
-
-            await chrome.scripting.executeScript({
-                target: {tabId: tab.id},
-                files: [ContentScriptIds.GMAIL_AI_COMPOSE.js],
-            });
-
-            chrome.tabs.sendMessage(tab.id, {
-                command: "initCheckerPlusCompose",
-                strings: {
-                    "checkerPlusCompose": getMessage("checkerPlusCompose")
-                }
-            });
-        }
-    } catch (error) {
-        console.warn("error in executescript for AI compose: " + error);
-    }
-}
-
-async function unregisterAICompose() {
-    console.log("unregisterAICompose");
-    try {
-        await chrome.scripting.unregisterContentScripts({
-            ids: [ContentScriptIds.GMAIL_AI_COMPOSE.id]
-        });
-    } catch (error) {
-        console.warn("Error unregistering AI reply content script: " + error);
-    }
-
-    try {
-        for (const tab of await chrome.tabs.query({url: ContentScriptIds.GMAIL_AI_COMPOSE.host})) {
-            try {
-                await chrome.tabs.sendMessage(tab.id, {command: "removeAICompose"});
-            } catch (error) {
-                console.warn("Error removing AI compose in tab: " + error);
-            }
-
-            try {
-                await chrome.scripting.removeCSS({
-                    target: {tabId: tab.id},
-                    files: [ContentScriptIds.GMAIL_AI_COMPOSE.css],
-                });
-            } catch (error) {
-                console.warn("Error removing AI compose CSS: " + error);
-            }
-        }
-    } catch (error) {
-        console.warn("error in removeCSS for AI compose: " + error);
-    }
-}
-
-
 
 async function daysElapsedSinceFirstInstalled() {
     const installDate = await getInstallDate();

@@ -155,16 +155,6 @@
             border-end-end-radius: 10px;
         }
 
-        .checkerPlusCompose {
-            font-size: 13px;
-            margin-block-start: -11px;
-            margin-inline: -13px 10px;
-            --button-padding: 9px 0px;
-            &::part(label) {
-                min-width: 20px;
-            }
-        }
-
         .payment-successful {
             #extraFeatures,
             #paymentArea {
@@ -237,7 +227,6 @@
                     </ul>
                     <h2 style="margin-block: 0 4px"><span msg="subscriptionFeatures">subscriptionFeatures</span> <span class="note">(<span msg="monthly">Monthly</span> / <span msg="yearly">Yearly</span>)</span></h2>
                     <ul>
-                        <li><a href="https://jasonsavard.com/wiki/Checker_Plus_Compose?ref=GmailDonate" target="_blank" msg="checkerPlusCompose">checker plus compose</a>✨</li>
 						<li><a href="https://jasonsavard.com/wiki/Voice_and_video_emails?ref=GmailDonate" target="_blank" msg="sendVoiceOrVideoEmails">sendVoiceOrVideoEmails</a></li>
                         <li msg="includesExtraFeaturesForAllMyExtensions">Includes extra features for ALL my extensions</li>
                     </ul>
@@ -269,8 +258,6 @@
 
                     <div class="payment-icons">
                         <j-button class="gmailExtraFeatures" src="images/allExtensionIcons/gmail.png"></j-button>
-                        <j-button class="checkerPlusCompose">✨</j-button>
-                        <j-icon class="add" icon="add"></j-icon>
                         <j-button class="calendarExtraFeatures" src="images/allExtensionIcons/calendar.png"></j-button>
                         <j-icon class="add" icon="add"></j-icon>
                         <j-button class="driveExtraFeatures" src="images/allExtensionIcons/drive.png"></j-button>
@@ -290,8 +277,6 @@
 
                     <div id="yearly-extension-icons" class="payment-icons">
                         <j-button class="gmailExtraFeatures" src="images/allExtensionIcons/gmail.png"></j-button>
-                        <j-button class="checkerPlusCompose">✨</j-button>
-                        <j-icon class="add" icon="add"></j-icon>
                         <j-button class="calendarExtraFeatures" src="images/allExtensionIcons/calendar.png"></j-button>
                         <j-icon class="add" icon="add"></j-icon>
                         <j-button class="driveExtraFeatures" src="images/allExtensionIcons/drive.png"></j-button>
@@ -321,7 +306,6 @@
                 </div>
             </j-tooltip>
 
-            <j-tooltip for-class="checkerPlusCompose" animation-delay="100"><span msg="checkerPlusCompose"></span></j-tooltip>
             <j-tooltip for-class="support" animation-delay="100"><span msg="support"></span></j-tooltip>
             <j-tooltip for-class="best-deal" animation-delay="100"><span msg="bestDealTooltip"></span></j-tooltip>
 

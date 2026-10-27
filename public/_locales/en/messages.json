@@ -387,13 +387,6 @@
 	"voice": {"message": "Voice"},
 	"read": {"message": "Read"},
 
-	"extensionUpdated": {"message": "Extension updated!"},
-	"seeUpdates": {"message": "View updates"},
-	"extensionUpdates": {"message": "Extension updates"},
-	"noUpdateNotifications": {"message": "No update notifications"},
-	"showUpdateNotificationsForInterestingUpdates": {"message": "Show notifications for new features"},
-	"showUpdateNotificationsForEvertyhing": {"message": "Show notifications for all updates and bug fixes"},
-
 	"default": {"message": "Default"},
 	
 	"changelog": {"message": "Changelog"},
@@ -735,28 +728,11 @@
     "appearance": {"message": "Appearance"},
     "light": {"message": "Light"},
 
-    "thinkingdotdotdot": {"message": "Thinking…"},
-    "brieflyWriteWhatYouWantToSay": {"message": "Briefly write what you want to say…"},
-    "checkerPlusCompose": {"message": "Checker Plus Compose"},
-    "checkerPlusComposeIntro": {"message": "Checker Plus Compose is a powerful feature to help you write and reply to emails faster and more efficiently with prompts.\n\nThis feature sends the content of the current email thread to the Google Gemini AI model through a secure proxy. Neither the Checker Plus developer nor Google stores this data for training.\n\nData is encrypted, sanitized, and used only to generate responses."},
- 	"checkerPlusComposeQuota": {"message": "You reached your daily quota for using Checker Plus Compose. Try again tomorrow or select a payment subscription to remove this quota."},
-    "checkerPlusComposeHardLimit": {"message": "You've reached the daily hard limit for using Checker Plus Compose. Please try again tomorrow."},
-    "showCheckerPlusComposeInPopup": {"message": "Add ✨ Compose button to Checker Plus"},
-    "showCheckerPlusComposeInGmail": {"message": "Add ✨ Compose button to Gmail"},
-    "openCheckerPlusComposeInGmailAction": {"message": "Where to open prompt window"},
     "popupWindow": {"message": "Popup window"},
     "sidePanel": {"message": "Side panel"},
     "accept": {"message": "Accept"},
     "decline": {"message": "Decline"},
-    "acceptAndContinue": {"message": "Accept & continue"},
-    "emailContext": {"message": "Email context"},
     "draft": {"message": "Draft"},
-    "quickReply": {"message": "✨ Quick reply"},
-    "polish": {"message": "Polish"},
-    "formalize": {"message": "Formalize"},
-    "shorten": {"message": "Shorten"},
-    "elaborate": {"message": "Elaborate"},
-    "insertDraft": {"message": "Insert draft"},
 
 	"subscriptionFeatures": {"message": "Subscription features"},
     

@@ -1943,8 +1943,6 @@ async function initMisc(params = {}) {
             globalThis.buttonIcon = new ButtonIcon();
             await buttonIcon.init();
 
-            globalThis.openCheckerPlusComposeInGmailAction = await storage.get("openCheckerPlusComposeInGmailAction");
-    
             // MUST USE promise with resolve because I could forget an await on one of these async functions above and could lead to race issue and undefined accounts or buttonIcon ref: https://jasonsavard.com/forum/discussion/comment/24170#Comment_24170
             resolve();
         });
@@ -1982,20 +1980,6 @@ async function openContributeDialog(key, params = {}) {
     } else if (params.addMultipleAccounts) {
         const content = new DocumentFragment();
         content.append(getMessage("manuallyAddingMultipleAccountsCost"), createBR(), createBR(), getMessage("manuallyAddingMultipleAccountsCost2", params.maxAccountsForFree), createBR(), createBR(), getMessage("extraFeaturesPopup2"));
-        return openDialog(content, {
-            title: getMessage("extraFeatures"),
-            cancel: true,
-            buttons: [{
-                label: getMessage("contribute"),
-                primary: true,
-                onClick: () => {
-                    openUrl(`contribute.html?action=${key}`);
-                }
-            }]
-        });
-    } else if (params.aiPrompt) {
-        const content = new DocumentFragment();
-        content.append(getMessage("checkerPlusComposeQuota"));
         return openDialog(content, {
             title: getMessage("extraFeatures"),
             cancel: true,
