@@ -26,12 +26,10 @@ var windowOpenTime = new Date();
 var initOpenEmailEventListenersLoaded;
 var hiddenMails = [];
 var drawerIsVisible;
-var skinsSettings;
 var closeWindowTimeout;
 var contactsData;
 var reversingView;
 var tabletFramePort;
-var attemptedToAddSkin;
 var emailListContextMenuMail;
 var emailListContextMenuMailNode;
 var messageBodyLightPreviewActive = false;
@@ -39,7 +37,6 @@ var initialHeight = window.innerHeight;
 
 const MAX_POPUP_WIDTH = 800;
 const MAX_POPUP_HEIGHT = DetectClient.isFirefox() ? 550 : 600; /* must match height hardcoded in css */
-const PREVIEW_MARKS_AS_READ_NOTICE_INSTALL_DATE = new Date(2026, 4, 1);
 
 var HEADER_HEIGHT = 60;
 var ACCOUNT_HEADER_HEIGHT = 41;
@@ -112,10 +109,6 @@ function isInboxView() {
 
 function isEmailView() {
     return byId("openEmailSection").classList.contains("active");
-}
-
-function isComposeView() {
-    return byId("composeSection").classList.contains("active");
 }
 
 function showSelectedTab(url) {
@@ -515,7 +508,6 @@ async function getBGObjects() {
 
     accountAddingMethod = await storage.get("accountAddingMethod");
     highlightDates = await storage.get("highlightDates");
-    skinsSettings = [];
     maxEmailsToShowPerAccount = await storage.get("maxEmailsToShowPerAccount");
     emailPreview = await storage.get("emailPreview");
     keyboardException_R = await storage.get("keyboardException_R");
@@ -665,24 +657,6 @@ function executeMailActionAndHide(mail, action, params = {}) {
     return executeMailAction(mail, action, params);
 }
 
-async function maybeShowPreviewingMarksAsReadNotice() {
-    if (await storage.firstTime("previewingMarksAsReadNoticeShown")) {
-        const installDate = await getInstallDate();
-        if (installDate < PREVIEW_MARKS_AS_READ_NOTICE_INSTALL_DATE) {
-            return;
-        }
-
-        showToast(getMessage("previewingMarksAsReadNotice", getMessage("general")), {
-            id: "preview-marks-as-read-notice",
-            duration: seconds(15),
-            text: getMessage("options"),
-            onClick: () => {
-                openUrl("options.html?ref=previewingMarksAsReadNotice&highlight=previewingMarksAsRead#general");
-            }
-        });
-    }
-}
-
 function setNoPhoto(imageNode) {
     imageNode.setAttribute("src", "images/noPhoto.svg");
     imageNode.classList.add("noPhoto");
@@ -793,7 +767,6 @@ async function setLetterAvatar(imageNode, name, color) {
         dataUrl = await getDataUrl(canvas);
         imageNode.setAttribute("src", dataUrl);
     } catch (error) {
-        // refer to https://jasonsavard.com/forum/discussion/6072/error-when-reading-from-canvas-is-disabled
         console.warn("Canvas writing disabled for privacy so returning empty");
         dataUrl = "";
     }
@@ -813,27 +786,6 @@ function initDarkFlags() {
 
     const hexColor = rgbToHex(bgColor);
     document.documentElement.classList.toggle("dark-background", !isColorTooLight(hexColor, 0.60) || getComputedStyle(htmlElement).filter.includes("invert"));
-}
-
-function setPopupBgColor(color) {
-	if (color) {
-		addSkin({
-			id: "background-color",
-            css: `
-                :root {
-                    xx--bg-color: ${color};
-                }
-                body:not(.background-skin) #inboxSection.active {
-                    background-color: ${color};
-                    xx--inbox-section-bg-color: ${color};
-                    xx--bg-color: var(--bg-color); /* using color from popup.html */
-                    xxbackground-color: var(--main-background-color);
-                }
-            `
-		});
-
-        initDarkFlags();
-	}
 }
 
 function hideMail($mail, autoAdvance) {
@@ -1397,18 +1349,10 @@ function openDialogCalendarVersionNotSupported() {
     const content = new DocumentFragment();
     content.append("The extension Checker Plus for Google Calendar is required.");
     content.append(createBR());
-    content.append("But your version does not currently support this feature.");
+    content.append("Update the Calendar extension to use this feature.");
 
     openDialog(content, {
-        title: "Not supported yet",
-        cancel: true,
-        buttons: [{
-            label: "Update extension",
-            primary: true,
-            onClick: function() {
-                openUrl("https://jasonsavard.com/wiki/Extension_Updates");
-            }
-        }]
+        title: "Not supported yet"
     });
 }
 
@@ -1443,7 +1387,7 @@ async function createTaskFromMail(mail) {
         }
     } catch (error) {
         console.error(error);
-        requiresCalendarExtension("addToTasks");
+        requiresCalendarExtension();
     } finally {
         hideSpinner();
     }
@@ -1486,7 +1430,7 @@ function initOpenEmailEventListeners() {
 	});
 
     addEventListeners("#openEmailSection", "mouseup", e => {
-		if (e.button == MouseButton.BACK) { // Back button on mouse, ref: https://jasonsavard.com/forum/discussion/3405/hotkey-improvement
+		if (e.button == MouseButton.BACK) {
             openInbox();
 		}
 	});
@@ -1591,7 +1535,7 @@ function initOpenEmailEventListeners() {
 			// not installed or disabled
 			hideProgress();
 			
-			requiresCalendarExtension("addToGoogleCalendar");
+			requiresCalendarExtension();
 		});
 
 	});
@@ -2193,7 +2137,6 @@ function openEmailPromise(params) {
                     }
 
 					if ($mail?.classList.contains("unread")) {
-                        maybeShowPreviewingMarksAsReadNotice();
                         executeMailActionAndHide(mail, "markAsRead", {keepInInboxAsRead: true});
 					}
 				} else {
@@ -3170,12 +3113,7 @@ function openEmailPromise(params) {
 			} else {
 				// happens sometimes if a single message from the thread was deleted (ie. using "Delete this message" from dropdown on the right of message in Gmail)
 				const error = "Problem retrieving message, this could happen if you deleted an individual message!";
-				showToast(error, {
-					text:"Disable conversation view",
-					onClick:function() {
-						openUrl("https://jasonsavard.com/wiki/Conversation_View_issue?ref=problemRetrievingMessage");
-					}
-				});
+				showToast(error);
 				logError(error);
 				reject(error);
 			}
@@ -3279,10 +3217,6 @@ chrome.runtime.onConnect.addListener(function(port) {
 		tabletFramePort = port;
 		if (tabletFramePort.name == "popupWindowAndTabletFrameChannel") {
 			console.log("onconnect")
-			
-			if (window.darkInvertedTheme) {
-				tabletFramePort.postMessage({action: "invert"});
-			}
 			
 			tabletFramePort.onMessage.addListener(function(message) {
 				//console.log("onMessage: " + message.action);
@@ -3595,12 +3529,6 @@ async function prepareMarkAllAsX($account, account, action) {
                 cancel: true,
                 ok: false,
                 buttons: [{
-                    label: `Other solutions`,
-                    //classList: ["filled"],
-                    onClick: function() {
-                        openUrl("https://jasonsavard.com/wiki/Too_many_unread_emails?ref=markAllAsReadDialog");
-                    }
-                }, {
                     label: `${tooManyMarkAsX} (< ${MAX_EMAILS_TO_ACTION})`,
                     classList: ["filled"],
                     onClick: function(dialog) {
@@ -3668,749 +3596,10 @@ function scrollAccountIntoView(accountDiv) {
 async function requestPermissionForContacts(account) {
     const tokenResponse = await requestPermission({ email: account.getEmail(), initOAuthContacts: true, useGoogleAccountsSignIn: true });
     if (tokenResponse) {
-        const $fetchContacts = byId("fetchContacts");
-        if ($fetchContacts && isVisible($fetchContacts)) {
-            await niceAlert(getMessage("contactsLoaded"));
-            location.reload();
-        } else {
-            refresh();
-            showToast(getMessage("contactsLoaded"));
-            niceAlert("You can also enable them in notifications: Options > Notifications > Show Contact Photos");
-        }
+        refresh();
+        showToast(getMessage("contactsLoaded"));
+        niceAlert("You can also enable them in notifications: Options > Notifications > Show Contact Photos");
     }
-}
-
-function openComposeSection(params) {
-	var voiceEmail = params.voiceEmail;
-	var videoEmail = params.videoEmail;
-	var account = params.account;
-	
-	navigator.getUserMedia = navigator.getUserMedia || navigator.webkitGetUserMedia;
-	
-	if (accountAddingMethod == "autoDetect") {
-        openDialog(getMessage("switchToAddAccounts"), {
-            cancel: true,
-            buttons: [{
-                label: getMessage("addAccount"),
-                primary: true,
-                onClick: function() {
-                    openUrl("options.html?ref=voiceEmailFromAutoDetectUser&highlight=addAccount#accounts");
-                }
-            }]
-        });
-
-		return;
-	}
-	
-    removeAllNodes(".chip");
-	
-	maxHeightOfPopup();
-	
-    const $composeSection = byId("composeSection");
-	initTemplate("composeSectionTemplate", true);
-	
-	if (voiceEmail) {
-		show(".recordSoundWrapper");
-		hide("#recordVideoWrapper");
-	} else {
-		hide(".recordSoundWrapper");
-		hide("#recordVideoWrapper");
-	}
-	
-    onClickReplace($composeSection, function(e) {
-		if (!e.target.closest(".acSuggestions")) {
-			console.log("Hiding suggestions because clicked away");
-			hide($acSuggestions);
-		}
-	});
-	
-	onClickReplace("#composeBack", function() {
-		// stop microphone and camera
-		if (mediaStream) {
-			mediaStream.getTracks().forEach(track => {
-				track.stop();
-			});
-		}
-		
-        activatePage(byId("inboxSection"));
-	});
-	
-	onClickReplace(".contacts", function() {
-		openUrl("https://contacts.google.com/u/" + account.id + "/");
-	});
-
-	onClickReplace(".syncContacts", function() {
-		showProgress();
-		updateContacts().then(() => {
-			showToast(getMessage("done"));
-		}).catch(error => {
-			showError(error);
-		}).then(function() {
-			hideProgress();
-		})
-	});
-	
-	onClickReplace($composeSection.querySelector(".close"), function() {
-		window.close();
-	});
-
-	function addChip($inputNode, $acSuggestions) {
-		const $chip = document.createElement("div");
-        $chip.classList.add("chip", "layout", "horizontal", "center");
-
-        const $contactPhoto = document.createElement("j-icon");
-        $contactPhoto.classList.add("contactPhoto");
-        $contactPhoto.setAttribute("sizing", "cover");
-        $contactPhoto.setAttribute("preload", "");
-        $contactPhoto.setAttribute("src", '/images/noPhoto.svg');
-
-        const $chipName = document.createElement("span");
-        $chipName.classList.add("chipName");
-
-        const $removeChip = document.createElement("j-button");
-        $removeChip.classList.add("removeChip");
-        $removeChip.setAttribute("icon", "close");
-
-        $chip.append($contactPhoto, $chipName, $removeChip);
-
-		var name;
-		var email;
-		
-        const $selected = $acSuggestions.querySelector(".selected")
-		if (isVisible($acSuggestions) && $selected) {
-			const chipData = $selected._data;
-			name = chipData.name;
-			email = chipData.email;
-			hide($acSuggestions);
-		} else {
-			email = $inputNode.value;
-		}
-		
-		$chip._data = {name:name, email:email};
-		
-		const data = {account:account, name:name, email:email};
-		setContactPhoto(data, $contactPhoto);
-		
-        $chipName.textContent = name || email;
-        $chipName.title = email;
-		
-        onClick($removeChip, function() {
-			$chip.remove();
-			byId("composeTo").focus();
-		});
-		
-		selector(".chips").append($chip);
-		$inputNode.value = "";
-        $inputNode.setAttribute("placeholder", "");
-	}
-	
-	const $fetchContacts = byId("fetchContacts");
-    onClickReplace($fetchContacts, function() {
-        requestPermissionForContacts(account);
-	});
-	
-	const MAX_SUGGESTIONS = 4;
-	const MAX_SUGGESTIONS_BY_CLICK = 8;
-	var performAutocomplete;
-	let suggestions = [];
-	let lastSuggestions = [];
-	
-	const $acSuggestions = selector(".acSuggestions");
-	let contacts = [];
-	
-	function addSuggestion(params) {
-        const $acItem = document.createElement("div");
-        $acItem.classList.add("acItem", "layout", "horizontal", "center");
-
-        const $contactPhoto = document.createElement("j-icon");
-        $contactPhoto.classList.add("contactPhoto");
-        $contactPhoto.setAttribute("sizing", "cover");
-        $contactPhoto.setAttribute("preload", "");
-        $contactPhoto.setAttribute("src", '/images/noPhoto.svg');
-        const $acName = document.createElement("div");
-        $acName.classList.add("acName");
-        $acName.textContent = params.name || params.email.split("@")[0];
-
-        const $acEmail = document.createElement("div");
-        $acEmail.classList.add("acEmail");
-        $acEmail.textContent = params.email;
-
-        $acItem.append($contactPhoto, $acName, $acEmail);
-
-		$acItem._data = params;
-
-        $acItem.addEventListener("mouseenter", function() {
-            $acSuggestions.querySelector(".selected")?.classList.remove("selected");
-            this.classList.add("selected");
-        });
-
-        $acItem.addEventListener("mouseleave", function() {
-            this.classList.remove("selected");
-        })
-
-        onClick($acItem, function() {
-            addChip(byId("composeTo"), $acSuggestions);
-            byId("composeTo").focus();
-        });
-		
-		params.delay = 1; // I tried 100 before
-		setContactPhoto(params, $contactPhoto);
-		
-		$acSuggestions.append($acItem);
-	}
-	
-	function showSuggestions() {
-		suggestions.forEach(function(suggestion) {
-			addSuggestion(suggestion);
-		});
-		lastSuggestions.forEach(function(suggestion) {
-			addSuggestion(suggestion);
-		});
-		
-		$acSuggestions.querySelector(".acItem")?.classList.add("selected");
-		show($acSuggestions);
-	}
-	
-	function generateSuggestionDataFromContact(account, contact, emailIndex) {
-		var email = contact.emails[emailIndex].address;
-		var name = contact.name;
-		var updated = contact.updatedDate;
-		return { account: account, email: email, name: name, updated: updated };
-	}
-	
-	// prefetch for speed
-	getContacts({account:account}).then(thisContacts => {
-        if (thisContacts) {
-            contacts = thisContacts;
-        }
-    });
-
-    const $composeTo = byId("composeTo");
-
-    $composeTo.setAttribute("label", getMessage("to").capitalize());
-    onClickReplace($composeTo, function(event) {
-        if (!$composeTo.value) {
-            suggestions = [];
-            emptyNode($acSuggestions);
-            contacts.every(function(contact, index) {
-                if (index < MAX_SUGGESTIONS_BY_CLICK) {
-                    for (var b = 0; contact.emails && b < contact.emails.length; b++) {
-                        var suggestion = generateSuggestionDataFromContact(account, contact, b);
-                        if (contact.emails[b].primary) {
-                            suggestions.push(suggestion);
-                        }
-                    }
-                    return true;
-                } else {
-                    return false;
-                }
-            });
-            showSuggestions();
-        }
-        event.preventDefault();
-        event.stopPropagation();
-    });
-	
-    replaceEventListeners($composeTo, "keydown", function(e) {
-        if (e.key == "Tab" || e.key == "Enter" && !e.isComposing) {
-            if (e.target.value) {
-                addChip(e.target, $acSuggestions);
-                e.preventDefault();
-                e.stopPropagation();
-            }
-            performAutocomplete = false;
-        } else if (e.key == "Backspace") {
-            if (e.target.value == "") {
-                const chips = selectorAll(".chips .chip");
-                if (chips.length) {
-                    chips[chips.length - 1].remove();
-                }
-                performAutocomplete = false;
-            } else {
-                performAutocomplete = true;
-            }
-        } else if (e.key == "ArrowUp") {
-            const $current = $acSuggestions.querySelector(".selected");
-            if ($current) {
-                const $prev = $current.previousElementSibling;
-                if ($prev) {
-                    $current.classList.remove("selected");
-                    $prev.classList.add("selected");
-                }
-            }
-            performAutocomplete = false;
-            e.preventDefault();
-            e.stopPropagation();
-        } else if (e.key == "ArrowDown") {
-            var $current = $acSuggestions.querySelector(".selected");
-            if ($current) {
-                const $next = $current.nextElementSibling;
-                if ($next) {
-                    $current.classList.remove("selected");
-                    $next.classList.add("selected");
-                }
-            }
-            performAutocomplete = false;
-            e.preventDefault();
-            e.stopPropagation();
-        } else {
-            performAutocomplete = true;
-        }
-    });
-
-    replaceEventListeners($composeTo, "keyup", function(e) {
-        if (performAutocomplete) {
-            if (contacts.length) {
-                suggestions = [];
-                lastSuggestions = [];
-                emptyNode($acSuggestions);
-                if (e.target.value) {
-                    var firstnameRegex = new RegExp("^" +e.target.value, "i");
-                    var lastnameRegex = new RegExp(" " + e.target.value, "i");
-                    var emailRegex = new RegExp("^" + e.target.value, "i");
-                    var matchedContacts = 0;
-                    for (const contact of contacts) {
-                        var firstnameFound = firstnameRegex.test(contact.name);
-                        var lastnameFound;
-                        if (!firstnameFound) {
-                            lastnameFound = lastnameRegex.test(contact.name);
-                        }
-                        if (firstnameFound || lastnameFound) {
-                            if (contact.emails && contact.emails.length) {
-                                //console.log("contact", contact);
-                                matchedContacts++;
-                                for (var b = 0; b < contact.emails.length; b++) {
-                                    var suggestion = generateSuggestionDataFromContact(account, contact, b);
-                                    if (contact.emails[b].primary && firstnameFound) {
-                                        suggestions.push(suggestion);
-                                    } else {
-                                        lastSuggestions.push(suggestion);
-                                    }
-                                }
-                            }
-                        } else {
-                            if (contact.emails && contact.emails.length) {
-                                for (var b = 0; b < contact.emails.length; b++) {
-                                    if (emailRegex.test(contact.emails[b].address)) {
-                                        //console.log("contact email", contact);
-                                        matchedContacts++;
-                                        var suggestion = generateSuggestionDataFromContact(account, contact, b);
-                                        if (contact.emails[b].primary && contact.name) {
-                                            suggestions.push(suggestion);
-                                        } else {
-                                            lastSuggestions.push(suggestion);
-                                        }
-                                    }
-                                }
-                            }
-                        }
-                        
-                        if (matchedContacts >= MAX_SUGGESTIONS) {
-                            break;
-                        }
-                    }
-                    
-                    showSuggestions();
-                } else {
-                    hide($acSuggestions);
-                }
-            } else {
-                show($fetchContacts);
-            }
-        }
-    });
-	
-    const $composeSubject = byId("composeSubject");
-    $composeSubject.value = voiceEmail ? getMessage("voiceMessage") : getMessage("videoMessage")
-    replaceEventListeners($composeSubject, "focus", function() {
-        if ($composeTo.value) {
-            addChip($composeTo, $acSuggestions);
-        }
-    });
-	
-    activatePage($composeSection, () => {
-        $composeTo.focus();
-    }, params.skipAnimation);
-
-	var mediaStream;
-	var mediaRecorder;
-	var chunks = [];
-	var blob;
-	var base64Data;
-	
-	var recorder;
-	
-	var AUDIO_CONTENT_TYPE = "audio/wav";
-	var VIDEO_CONTENT_TYPE = "video/webm";
-
-    const VIDEO_FORMAT_MP4 = "video/mp4;codecs=avc1,mp4a.40.2"; // needed codes or else audio would not be recorded
-    if (MediaRecorder.isTypeSupported(VIDEO_FORMAT_MP4)) {
-        VIDEO_CONTENT_TYPE = VIDEO_FORMAT_MP4;
-    } else {
-        VIDEO_CONTENT_TYPE = "video/webm";
-    }
-
-	
-	var videoMimeTypeAndCodec;
-	
-	var $recordSoundWrapper = selector(".recordSoundWrapper");
-	var $recordSoundButton = byId("recordSoundButton");
-	
-	function ensureRecordingIsSaved(params = {}) {
-		console.log("ensureRecordingIsSaved");
-
-		return new Promise(function(resolve, reject) {
-			
-			if (voiceEmail) {
-				if ($recordSoundWrapper.classList.contains("recording")) {
-					
-					recorder.stop();
-					
-					recorder.exportWAV(function(blobFromExport) {
-						blob = blobFromExport;
-						blobToBase64(blob).then(function(response) {
-							
-							$recordSoundWrapper.querySelector("source").setAttribute("type", AUDIO_CONTENT_TYPE);
-							$recordSoundWrapper.querySelector("source").src = response;
-							
-							base64Data = response;
-							
-							$recordSoundWrapper.classList.remove("recording");
-							$recordSoundWrapper.classList.add("recordedSound");
-							
-							if (params.autoplay !== false) {
-								$recordSoundWrapper.querySelector("audio").load();
-								$recordSoundWrapper.querySelector("audio").play();
-							}
-							resolve();
-							
-						}).catch(error => {
-							reject(error);
-						});
-					}, AUDIO_CONTENT_TYPE, 44100);
-				} else {
-					resolve();
-				}
-			} else {
-				if ($recordVideoWrapper.classList.contains("recording")) {
-					
-					mediaRecorder.stop();
-					
-					mediaRecorder.onstop = function(e) {
-
-						/*
-						mediaStream.getTracks().forEach(function(track) {
-							track.stop();
-						});
-						*/
-					
-						blob = new Blob(chunks, { 'type' : VIDEO_CONTENT_TYPE });
-				        video.muted = false;
-						video.src = window.URL.createObjectURL(blob);
-						video.srcObject = null;
-
-                        onClickReplace(video, function() {
-                            if (video.paused == false) {
-                                video.pause();
-                            } else {
-                                video.play();
-                            }
-                        });
-
-                        replaceEventListeners("playing", function() {
-                            if (!$recordVideoWrapper.classList.contains("recording")) {
-                                $recordVideoWrapper.classList.add("playing");
-                            }
-                        });
-
-                        ["pause", "ended"].forEach(state => {
-                            replaceEventListeners(video, state, function() {
-				        		$recordVideoWrapper.classList.remove("playing");
-				        	});
-                        });
-
-                        replaceEventListeners("mouseenter", function() {
-                            video.controls = true;
-                        });
-
-                        replaceEventListeners("mouseleave", function() {
-                            video.controls = false;
-                        });
-
-			        	video.controls = true;
-
-			        	blobToBase64(blob).then(function(response) {
-			        		base64Data = response;
-					        $recordVideoWrapper.classList.remove("recording");
-					        $recordVideoWrapper.classList.add("recordedVideo");
-					        resolve();
-						}).catch(error => {
-							reject(error);
-						});
-			        	
-				    }
-				} else {
-					resolve();
-				}
-			}
-		});
-	}
-	
-	// Video stuff
-	var $recordVideoWrapper = byId("recordVideoWrapper");
-	var $recordVideoButton = byId("recordVideoButton");
-	var mediaRecorder;
-	var chunks;
-	var video = byId("video");
-	
-	/*
-	navigator.mediaDevices.enumerateDevices().then(function(response) {
-		console.log("devices", response);
-	});
-	*/
-	
-	var userMediaParams = {};
-	if (voiceEmail) {
-		userMediaParams.audio = true;
-	} else {
-		userMediaParams.audio = true;
-		userMediaParams.video = { facingMode: "user" };
-	}
-	
-	navigator.mediaDevices.getUserMedia(userMediaParams).then(stream => {
-		mediaStream = stream;
-		
-		if (voiceEmail) {
-            onClickReplace($recordSoundButton, function() {
-				if ($recordSoundWrapper.classList.contains("recording")) {
-					ensureRecordingIsSaved().catch(function(error) {
-						showError(error);
-					});
-				} else {
-					const audio_context = new AudioContext;
-					const input = audio_context.createMediaStreamSource(mediaStream);
-				    // Uncomment if you want the audio to feedback directly
-				    //input.connect(audio_context.destination);
-				    //__log('Input connected to audio context destination.');
-				    recorder = new Recorder(input, {numChannels:1}); // bufferLen: 1024, 
-				    recorder.record();
-					
-					$recordSoundWrapper.classList.add("recording");
-				}
-			});
-		} else {
-			// Video
-			function initVideoStream() {
-			    $recordVideoWrapper.classList.remove("recordedVideo");
-				
-				video.srcObject = stream;
-				video.muted = true;
-				video.controls = false;
-				video.play();
-			}
-
-			initVideoStream();
-
-            replaceEventListeners(video, "canplay", function() {
-                show("#recordVideoWrapper");
-            });
-
-            onClickReplace(video, function() {
-                $recordVideoButton.click();
-            });
-			
-            onClickReplace($recordVideoButton, function() {
-				if ($recordVideoWrapper.classList.contains("recording")) {
-					ensureRecordingIsSaved({autoplay:false}).then(function() {
-						// nothing
-					}).catch(error => {
-						showError(error);
-					});
-				} else {
-					initVideoStream();
-				    
-					chunks = [];
-					
-					/*
-					videoMimeTypeAndCodec = VIDEO_CONTENT_TYPE + ";codecs=vp9,opus"; // codes=vp9 was very slow while recording
-					if (!MediaRecorder.isTypeSupported(videoMimeTypeAndCodec)) {
-						videoMimeTypeAndCodec = VIDEO_CONTENT_TYPE + ";codecs=vp9";
-						if (!MediaRecorder.isTypeSupported(videoMimeTypeAndCodec)) {
-							videoMimeTypeAndCodec = VIDEO_CONTENT_TYPE;
-						}
-					}
-					*/
-					
-					var options = {mimeType : VIDEO_CONTENT_TYPE}
-					mediaRecorder = new MediaRecorder(stream, options);
-					mediaRecorder.start();
-					mediaRecorder.ondataavailable = function(e) {
-						chunks.push(e.data);
-					}
-					mediaRecorder.onwarning = function(e) {
-					    console.warn('mediarecord wraning: ' + e);
-					};
-					mediaRecorder.onerror = function(e) {
-						console.error('mediarecord error: ' + e);
-						throw e;
-					};
-				    
-				    $recordVideoWrapper.classList.add("recording");
-				}
-			});
-		}
-		
-	}).catch(error => {
-		console.error("media error", error);
-		if (error.name == "PermissionDismissedError") {
-			openDialog("You must grant access to use this feature.", {
-                cancel: true,
-                buttons: [{
-                    label: getMessage("grantAccess"),
-                    primary: true,
-                    onClick: function() {
-                        location.reload();
-                    }
-                }]
-			});
-		} else if (error.name == "NotAllowedError" || error.name == "PermissionDeniedError") {
-			if (isSidePanel || isDetached) {
-				if (location.href.includes("action=getUserMediaDenied") || location.href.includes("action=getUserMediaFailed")) {
-					openDialog("Click Allow to grant access.", {
-						title: "You must grant access to use this feature"
-					}).then(response => {
-                        if (response == "ok") {
-                            onClickReplace([$recordSoundButton, $recordVideoButton], function() {
-                                openDialog("I assume you granted access now let's refresh the page", {
-                                    buttons: [{
-                                        label: getMessage("refresh"),
-                                        primary: true,
-                                        onClick: function() {
-                                            location.reload();
-                                        }
-                                    }],
-                                });
-                            });
-                        }
-                    });
-				}
-			} else {
-				openUrl(getPopupFile() + "?action=getUserMediaDenied&mediaType=" + (voiceEmail ? "voiceEmail" : "videoEmail") + "&accountEmail=" + encodeURIComponent(account.getEmail()));
-			}
-		} else if (error.name == "MediaDeviceFailedDueToShutdown") {
-			openUrl(getPopupFile() + "?action=getUserMediaDenied&mediaType=" + (voiceEmail ? "voiceEmail" : "videoEmail") + "&accountEmail=" + encodeURIComponent(account.getEmail()));
-		} else {
-			showError(error.name);
-		}
-	});
-	
-	function resetSending() {
-		$composeSection.classList.remove("sending");
-
-        const $sendComposeEmail = document.createElement("j-button");
-        $sendComposeEmail.id = "sendComposeEmail";
-        $sendComposeEmail.classList.add("colored", "sendButton");
-        $sendComposeEmail.textContent = getMessage("send");
-
-		byId("sendComposeEmail").replaceWith($sendComposeEmail);
-	}
-	
-	resetSending();
-	
-    onClickReplace("#sendComposeEmail", function(event) {
-        if ($composeTo.value) {
-            addChip($composeTo, $acSuggestions);
-        }
-        
-        const tos = Array.from(selectorAll(".chip")).map(el => el._data);
-        
-        if (tos.length == 0) {
-            openDialog("Please specify at least one recipient.");
-            return;
-        }
-        
-        if (((voiceEmail && !$recordSoundWrapper.classList.contains("recording")) || (videoEmail && !$recordVideoWrapper.classList.contains("recording"))) && !base64Data) {
-            openDialog("You forgot to record a message.");
-            return;
-        }
-
-        $composeSection.classList.add("sending");
-
-        emptyNode(event.target);
-        showSpinner(event.target);
-
-        ensureRecordingIsSaved({autoplay:false}).then(async function() {
-            const sendEmailParams = {};
-            if (await storage.get("donationClicked")) {
-                sendEmailParams.tos = tos;
-            } else {
-                sendEmailParams.tos = [{email:account.getEmail()}];
-            }
-            sendEmailParams.subject = $composeSubject.value;
-            
-            sendEmailParams.htmlMessage = "";
-            //sendEmailParams.htmlMessage += "<span style='color:gray;font-size:90%'>To play this message:<br>Download file > Select a program > Choose <b>Google Chrome</b> or any other browser. <a href='https://jasonsavard.com/wiki/Opening_email_attachments?ref=havingTrouble'>Having trouble?</a></span><br><br>";
-            sendEmailParams.htmlMessage += "Sent via Checker Plus for Gmail";
-            
-            sendEmailParams.attachment = {
-                filename: voiceEmail ? VOICE_MESSAGE_FILENAME_PREFIX + ".wav" : VIDEO_MESSAGE_FILENAME_PREFIX + (VIDEO_CONTENT_TYPE === VIDEO_FORMAT_MP4 ? ".mp4" : ".webm"),
-                contentType: voiceEmail ? AUDIO_CONTENT_TYPE : VIDEO_CONTENT_TYPE,
-                data: base64Data.split("base64,")[1]
-            };
-            if (voiceEmail) {
-                sendEmailParams.attachment.duration = parseFloat($recordSoundWrapper.querySelector("audio").duration).toFixed(2);
-            }
-            
-            sendGA('sendAttachment', 'start');
-            
-            if (!await storage.get("donationClicked") && await storage.get("_sendAttachmentTested")) {
-                openContributeDialog("sendAttachment", {monthly: true});
-                resetSending();
-            } else {
-                // insert slight delay because seems sendEmail bottlenecks when sending large attachments
-                setTimeout(async () => {
-                    executeAccountAction(account, "sendEmail", {actionParams: sendEmailParams}).then(async () => {
-                        showToast("Sent");
-                        
-                        if (!await storage.get("donationClicked")) {
-                            openContributeDialog("sendAttachment", {
-                                monthly: true,
-                                footerText: "<i style='color:gray'>For testing this message will be sent to yourself at " + account.getEmail() + "</i>"
-                            });
-                        }
-                        
-                        await storage.setDate("_sendAttachmentTested");
-                        setTimeout(function() {
-                            byId("composeBack").click();
-                        }, 1200);
-                        sendGA('sendAttachment', 'success');
-                    }).catch(error => {
-                        console.error(error);
-                        openDialog("There was problem sending the email. Don't worry you can still download the message and attach it yourself in Gmail", {
-                            title: error,
-                            cancel: true,
-                            buttons: [{
-                                label: getMessage("download"),
-                                primary: true,
-                                onClick: function() {
-                                    var url = window.URL.createObjectURL(blob);
-                                    var link = window.document.createElement('a');
-                                    link.href = url;
-                                    link.download = sendEmailParams.attachment.filename;
-                                    link.dispatchEvent(new Event("click"));
-                                }
-                            }]
-                        });
-                    }).then(function() {
-                        resetSending();
-                    });					
-                }, 1);
-            }
-        }).catch(error => {
-            resetSending();
-            showError(error);
-        });
-    });
 }
 
 function initAccountHeaderClasses($account) {
@@ -4489,16 +3678,16 @@ async function renderAccounts() {
     globalThis.allAccountsInDND = await areAllAccountsInDND();
 	
 	const $accountAvatars = byId("accountAvatars");
-    
+
     for (let accountIndex = 0; accountIndex < accounts.length; accountIndex++) {
         const account = accounts[accountIndex];
 		if (accountIndex != 0 && accountIndex == (accounts.length-1) && !account.hasBeenIdentified()) {
 			console.error("has not been identified: " + account.getEmail());
 		} else {
 			const $account = initTemplate("accountTemplate").firstElementChild;
-			
+
 			$inbox.append($account);
-			
+
 			$account.setAttribute("email", account.getEmail());
 			$account._account = account;
 
@@ -4516,10 +3705,10 @@ async function renderAccounts() {
 			} else {
 				$accountErrorWrapper.setAttribute("hidden", "");
 			}
-            
+
             const accountColor = await account.getSetting("accountColor");
             setAccountHeaderColor($account, accountColor);
-			
+
 			const accountTitleArea = $account.querySelector(".accountTitleArea");
             accountTitleArea.title = getMessage("open");
             addEventListeners(accountTitleArea, "mouseup", async event => {
@@ -4543,7 +3732,7 @@ async function renderAccounts() {
                     prepareMarkAllAsX($account, account, "markAsSpam");
                 });
             }
-            
+
 			addEventListeners($account.querySelector(".markAllAsReadButton"), "mouseup", () => {
                 prepareMarkAllAsX($account, account, "markAsRead");
             });
@@ -4563,16 +3752,6 @@ async function renderAccounts() {
                 closeWindow();
             });
 			
-			addEventListeners($account.querySelector(".voiceEmail"), "mouseup", () => {
-                openComposeSection({voiceEmail:true, account:account});
-                sendGA('accountBar', 'voiceEmail');
-            });
-
-			addEventListeners($account.querySelector(".videoEmail"), "mouseup", () => {
-                openComposeSection({videoEmail:true, account:account});
-                sendGA('accountBar', 'videoEmail');
-            });
-
 			addEventListeners($account.querySelector(".search"), "mouseup", () => {
                 htmlElement.classList.add("searchInputVisible");
                 byId("searchInput")._account = account;
@@ -4586,17 +3765,6 @@ async function renderAccounts() {
 			$account.querySelector(".accountOptionsMenuButton").addEventListener("mouseup", async function() { // MUST use .one because mousedown will also be called when menu items *inside the dropdown all are also clicked
                 //this.closest(".accountHeader").classList.remove("sticky");
 
-                // patch for dark them when using account dropdown
-                if (window.darkInvertedTheme) {
-                    //selectorAll(".accountHeader").forEach(el => el.style.filter = "initial");
-                    //selectorAll(".accountHeader iron-image").forEach(el => el.style.filter = "invert(100%)");
-                }
-
-                // patch for reveal background image blur when using account dropdown
-                if (window.revealImage) {
-                    selectorAll("#inbox .account").forEach(el => el.style["backdrop-filter"] = "initial");
-                }
-                
                 maxHeightOfPopup();
 
                 /*
@@ -4950,25 +4118,6 @@ async function renderMails(params) {
 	var mailNodesBelowFold = 0;
 	var newlyRenderedMails = 0;
 	
-	if (skinsSettings) {
-		window.buttonsAlwaysShow = skinsSettings.some(function(skin) {
-			// [Buttons] Always show
-			if (skin.id == SkinIds.BUTTONS_ALWAYS_SHOW) {
-				return true;
-			}
-		});
-        window.darkInvertedTheme = skinsSettings.some(function(skin) {
-			if (skin.id == SkinIds.THEME_DARK_INVERTED) {
-				return true;
-			}
-		}) || document.body.classList.contains(`skin_${SkinIds.THEME_DARK_INVERTED}`); // do this check for dynamic night mode
-		window.revealImage = skinsSettings.some(function(skin) {
-			if (skin.id == SkinIds.EFFECT_REVEAL_IMAGE) {
-				return true;
-			}
-		});
-	}
-	
 	const existingMailsCount = selectorAll(".mails > .mail").length;
 
     globalThis.vpH = getInboxViewportHeight(); // Viewport Height
@@ -4976,7 +4125,6 @@ async function renderMails(params) {
 	console.time("renderMails");
 
     // Get existing mail IDs already in DOM
-    // after removing polymer i duplicate issue refer to https://jasonsavard.com/forum/d/8528-duplicate-email-displays-v34/28
     const existingMailIds = new Set(
         Array.from($account.querySelectorAll('.mails > .mail'))
             .map(node => node._mail?.id)
@@ -5139,10 +4287,6 @@ async function renderMails(params) {
 			show($mail.querySelector(".attachment-icon"));
 		}
 
-		if (buttonsAlwaysShow) {
-			initInboxMailActionButtons($mail);
-		}
-		
 		// click
         addEventListeners($mail, "mouseup", event => {
             if (emailPreview && !isCtrlPressed(event) && (!event.button || event.button == MouseButton.MAIN)) {
@@ -5160,9 +4304,7 @@ async function renderMails(params) {
         });
 
         addEventListeners($mail, "mouseenter", function() {
-            if (!buttonsAlwaysShow) {
-                initInboxMailActionButtons($mail);
-            }
+            initInboxMailActionButtons($mail);
         });
 
 
@@ -5243,7 +4385,6 @@ function isVisibleInScrollArea($node, $scroll, vpH) {
 		let y = $node.offsetTop;// + getInboxTop();
 		console.info(isVisible($scroll) + " y: " + y + " vph: " + vpH);
 		// when machine is slow it seems visible == false and y == 0
-		// commented: also included vpH <= 0 refer to bug https://jasonsavard.com/forum/discussion/comment/15849#Comment_15849
     	return (!isVisible($scroll) && y == 0) || isVisible($scroll) && y < vpH;
     }
 }
@@ -5298,548 +4439,6 @@ function resizeNodes() {
 			byId("tabletViewFrame").style.height = `${window.innerHeight - byId("tabletViewFrame").getBoundingClientRect().top - 10}px`;
 		}
 	}
-}
-
-function shouldWatermarkImage(skin) {
-	//if (skin.name && skin.name.startsWith("[img:") && skin.author != "Jason") {
-	if (skin.image && skin.author != "Jason") {
-		return true;
-	}
-}
-
-function addSkinPiece(id, css) {
-    docReady().then(() => {
-		byId(id).append(css);
-	});
-}
-
-function shouldApplyDarkTheme(skin) {
-    if ((skin.name && skin.name.toLowerCase().includes("dark") && skin.id != SkinIds.THEME_DARK_INVERTED) || skin.id == SkinIds.THEME_DARCULA || skin.id == SkinIds.THEME_MIDNIGHT) {
-        return true;
-    }
-}
-
-function addSkin(skin, id) {
-    console.log("addSkin", skin, id);
-	if (!id) {
-		id = "skin_" + skin.id;
-	}
-    byId(id)?.remove();
-
-    const $body = document.body;
-    
-    $body.classList.add(id);
-	
-	let css = "";
-	
-	if (skin.image) {
-		$body.classList.add("background-skin");
-
-        /*
-        let defaultBackgroundColorCSS = "";
-        // v1 moved this to css instead under body.background-skin cause i'm using mixed-blend-mode: difference
-		// normally default is black BUT if image exists than default is white, unless overwritten with text_color
-		if (skin.text_color != "dark") {
-            defaultBackgroundColorCSS = "background-color:black;";
-            css += `
-                #inboxSection app-header-layout app-toolbar paper-icon-button,
-                #topLeft,
-                #searchInput,
-                #skinWatermark,
-                .showMoreEmails {
-                    color:white;
-                    mix-blend-mode: difference;
-                }
-            `;
-        }
-        */
-
-		var resizedImageUrl;
-		if (/blogspot\./.test(skin.image) || /googleusercontent\./.test(skin.image)) {
-			resizedImageUrl = skin.image.replace(/\/s\d+\//, "\/s" + parseInt($body.clientWidth) + "\/");
-        } else if (skin.image.includes("unsplash.com")) {
-            resizedImageUrl = setUrlParam(skin.image, "w", parseInt($body.clientWidth));
-		} else {
-			resizedImageUrl = skin.image;
-		}
-		
-		//| += "[main] {background-size:cover;background-image:url('" + resizedImageUrl + "');background-position-x:50%;background-position-y:50%} [main] paper-toolbar {background-color:transparent} .accountHeader {background-color:transparent}";
-		// Loading the background image "after" initial load for 2 reasons: 1) make sure it loads after the mails. 2) to trigger opacity transition
-        // note that addskinpiece uses domReady() so this gets done after the css style is added below
-        addSkinPiece(id, `
-            #inboxSection::before {
-                content: '';
-                background-size: cover;
-                background-image: url('${resizedImageUrl}');
-                background-position-x: 50%;
-                background-position-y: 50%;
-                width: 100%;
-                height: 100%;
-                position: fixed;
-                opacity: 1;
-                z-index: -1;
-            }
-        `);
-
-		if (shouldWatermarkImage(skin)) {
-            const $skinWatermark = byId("skinWatermark");
-			$skinWatermark.classList.add("visible");
-			$skinWatermark.textContent = skin.author;
-			if (skin.author_url) {
-				$skinWatermark.href = skin.author_url;
-			} else {
-				$skinWatermark.removeAttribute("href");
-			}
-		}
-	}
-
-    if (skinsSettings.some(thisSkin => shouldApplyDarkTheme(thisSkin)) || shouldApplyDarkTheme(skin)) {
-        htmlElement.classList.add("apply-dark-theme");
-    } else {
-        htmlElement.classList.remove("apply-dark-theme");
-    }
-
-	if (skin.css) {
-		css += " " + skin.css;
-	}
-	
-	addCSS(id, css);
-
-    initDarkFlags();
-}
-
-function removeSkin(skin) {
-    byId("skin_" + skin.id)?.remove();
-    document.body.classList.remove("skin_" + skin.id);
-
-    if (skinsSettings.some(thisSkin => shouldApplyDarkTheme(thisSkin)) || shouldApplyDarkTheme(skin)) {
-        htmlElement.classList.remove("apply-dark-theme");
-    }
-
-	if (shouldWatermarkImage(skin)) {
-		byId("skinWatermark").classList.remove("visible");
-	}
-
-    initDarkFlags();
-}
-
-function removePreviewSkin() {
-    byId("previewSkin")?.remove();
-    initDarkFlags();
-}
-
-function setSkinDetails($dialog, skin) {
-	byId("skinAuthorInner").classList.add("visible");
-
-	selector("#skinAuthor").textContent = skin.author;
-	if (skin.author_url) {
-		selector("#skinAuthor").href = skin.author_url;
-	} else {
-		selector("#skinAuthor").removeAttribute("href");
-	}
-}
-
-function getSkin(skins, $paperItem) {
-	return skins.find(skin => skin.id == $paperItem.getAttribute("skin-id"));
-}
-
-function maybeRemoveBackgroundSkin(skinsSettings) {
-	const oneSkinHasAnImage = skinsSettings.some(skin => {
-	   if (skin.image) {
-		   return true;
-	   }
-   });
-
-   if (!oneSkinHasAnImage) {
-	   document.body.classList.remove("background-skin");
-   }
-}
-
-function addNightModeIcon($paperItem) {
-    const $nightModeIcon = document.createElement("j-icon");
-    $nightModeIcon.id = "nightModeIcon";
-    $nightModeIcon.setAttribute("icon", "watch-later"); // image:brightness-2
-    $nightModeIcon.setAttribute("style", "margin-inline-start: 8px;--icon-padding: 0px;");
-    $nightModeIcon.title = getMessage("nightMode");
-    onClickReplace($nightModeIcon, function() {
-        storage.remove("nightModeSkin");
-        this.remove();
-    });
-    $paperItem.append($nightModeIcon);
-}
-
-function showSkinsDialog() {
-	showSpinner();
-	
-	Controller.getSkins().then(async skins => {
-		const $dialog = initTemplate("skinsDialogTemplate");
-		const $availableSkins = $dialog.querySelector("#availableSkins");
-        emptyNode($availableSkins);
-
-		attemptedToAddSkin = false;
-
-        if (!$availableSkins._attachedEvents) {
-            onDelegate($availableSkins, "click", ".addButton", function(e) {
-				const $addButton = e.target;
-				const $paperItem = $addButton.closest("j-item");
-				const skin = getSkin(skins, $paperItem);
-
-                removePreviewSkin();
-
-				if ($addButton.classList.contains("selected")) {
-					console.log("remove skin: ", skin);
-					$addButton.classList.remove("selected");
-					removeSkin(skin);
-					skinsSettings.some(function (thisSkin, index) {
-						if (skin.id == thisSkin.id) {
-							skinsSettings.splice(index, 1);
-							return true;
-						}
-					});
-
-					maybeRemoveBackgroundSkin(skinsSettings);
-
-					storage.set("skins", skinsSettings).then(() => {
-						Controller.updateSkinInstalls(skin.id, -1);
-					}).catch(error => {
-						showError(error);
-					});
-				} else {
-                    console.log("add skin");
-                    $addButton.classList.add("selected");
-                    addSkin(skin);
-                    skinsSettings.push(skin);
-                    storage.set("skins", skinsSettings).then(() => {
-                        Controller.updateSkinInstalls(skin.id, 1);
-                    }).catch(error => {
-                        showError(error);
-                    });
-                }
-
-                //$paperItem.removeAttribute("focused");
-                //$paperItem.blur();
-
-                //e.preventDefault();
-                e.stopImmediatePropagation();
-            });
-
-            onDelegate($availableSkins, "click", "j-item", function(e) {
-                attemptedToAddSkin = true;
-
-                maybeRemoveBackgroundSkin(skinsSettings);
-
-                const $paperItem = e.target.closest("j-item");
-                $paperItem.parentElement.querySelectorAll("j-item").forEach(item => {
-                    item.classList.remove("selected");
-                });
-                $paperItem.classList.add("selected");
-
-                // patch to remove highlighed gray
-                $paperItem.removeAttribute("focused");
-                $paperItem.blur();
-
-                byId("skinWatermark").classList.remove("visible");
-                const skin = getSkin(skins, $paperItem);
-                console.log("$paperItem", $paperItem);
-
-                addSkin(skin, "previewSkin");
-                setSkinDetails($dialog, skin);
-
-                e.preventDefault();
-                e.stopPropagation();
-            });
-
-            $availableSkins._attachedEvents = true;
-        }
-
-        const nightModeSkin = await storage.get("nightModeSkin");
-
-        const availableSkinsFragment = new DocumentFragment();
-		skins.forEach(skin => {
-			const paperItem = document.createElement("j-item");
-            paperItem.setAttribute("skin-id", skin.id);
-            
-			const skinAdded = skinsSettings.some(thisSkin => skin.id == thisSkin.id);
-			
-			const addButton = document.createElement("input");
-            addButton.type = "checkbox";
-			let className = "addButton";
-			if (skinAdded) {
-				className += " selected";
-				addButton.checked = true;
-			} else {
-				addButton.checked = false;
-			}
-			addButton.setAttribute("class", className);
-			addButton.setAttribute("title", "Add it");
-			paperItem.appendChild(addButton);
-
-			const textNode = document.createTextNode(skin.name);
-			paperItem.appendChild(textNode);
-
-            if (nightModeSkin?.id == skin.id) {
-                addNightModeIcon(paperItem);
-            }
-
-			availableSkinsFragment.appendChild(paperItem);
-        });
-        $availableSkins.append(availableSkinsFragment);
-        
-        openDialog($dialog, {
-            id: "skinsDialog",
-            modal: false,
-            buttons: [{
-                title: getMessage("reset"),
-                icon: "power-settings-new",
-                onClick: async function() {
-                    await storage.remove("skins");
-                    await storage.remove("customSkin");
-                    await storage.remove("popup-bg-color");
-                    await niceAlert(getMessage("reset"));
-                    location.reload();
-                }
-            },
-            {
-                title: getMessage("refresh"),
-                icon: "refresh",
-                onClick: async function() {
-                    skinsSettings.forEach(skinSetting => {
-                        skins.forEach(skin => {
-                            if (skinSetting.id == skin.id) {
-                                copyObj(skin, skinSetting);
-                                
-                                // refresh skin
-                                addSkin(skin);
-                            }
-                        });
-                    });
-                    await storage.set("skins", skinsSettings);
-
-                    const nightModeSkin = deepClone(await storage.get("nightModeSkin"));
-                    if (nightModeSkin) {
-                        const nightSkinFromDB = skins.find(skin => skin.id == nightModeSkin.id);
-                        if (nightSkinFromDB) {
-                            copyObj(nightSkinFromDB, nightModeSkin);
-                            addSkin(nightModeSkin);
-                            await storage.set("nightModeSkin", nightModeSkin);
-                        }
-                    }
-
-                    showToast(getMessage("done"));
-                }
-            }, {
-                title: getMessage("skin"),
-                icon: "code",
-                onClick: function() {
-                    const $textarea = document.createElement("textarea");
-                    $textarea.setAttribute("readonly", "");
-                    $textarea.setAttribute("no-outline", "")
-                    $textarea.style.cssText = "width:400px;height:200px";
-
-                    const $paperItem = selector("#skinsDialog #availableSkins j-item.selected");
-                    if ($paperItem) {
-                        const skin = getSkin(skins, $paperItem);
-                        $textarea.textContent = skin.css;
-                        openDialog($textarea, {
-                            title: "Skin details",
-                        });
-                    } else {
-                        niceAlert("Select a skin first to see the CSS.");
-                    }
-                }
-            }, {
-                title: getMessage("nightMode"),
-                icon: "watch-later",
-                onClick: async function() {
-                    attemptedToAddSkin = false;
-
-                    const $paperItem = selector("#skinsDialog #availableSkins j-item.selected");
-                    if ($paperItem) {
-                        const skin = getSkin(skins, $paperItem);
-                        const nightModeSkin = await storage.get("nightModeSkin");
-
-                        byId("nightModeIcon")?.remove();
-
-                        if (nightModeSkin?.id == skin.id) {
-                            storage.remove("nightModeSkin");
-                        } else {
-                            storage.set("nightModeSkin", skin);
-                            addNightModeIcon($paperItem);
-                        }
-                    } else {
-                        niceAlert("Select a theme first to set as night mode.");
-                    }
-                }
-            }, {
-                title: getMessage("backgroundColor"),
-                icon: "format-color-fill",
-                onClick: async function() {
-                    const color = await openColorChooser();
-                    setPopupBgColor(color);
-                    await storage.set("popup-bg-color", color);
-                    if (document.body.classList.contains("background-skin")) {
-                        showToast("Remove image to see background color.");
-                    }
-                }
-            }, {
-                icon: "create",
-                label: getMessage("custom"),
-                onClick: async function() {
-                    removePreviewSkin();
-			
-                    const $customContent = initTemplate("customSkinDialogTemplate");
-                    
-                    const textarea = $customContent.querySelector("textarea");
-
-                    textarea.addEventListener('keydown', (e) => {
-                        if (e.key === 'Tab') {
-                            e.preventDefault();
-                            // Insert a tab character at cursor position
-                            const start = e.target.selectionStart;
-                            const end = e.target.selectionEnd;
-                            const value = e.target.value;
-                            
-                            e.target.value = value.substring(0, start) + '\t' + value.substring(end);
-                            e.target.selectionStart = e.target.selectionEnd = start + 1;
-                        }
-                    });
-
-                    const customBackgroundImageUrl = $customContent.querySelector("#customBackgroundImageUrl");
-
-                    const customSkin = deepClone(await storage.get("customSkin"));
-
-                    function canLoadBackgroundImage() {
-                        const imageUrl = customBackgroundImageUrl.value;
-                        if (!imageUrl) {
-                            return true;
-                        }
-                        return new Promise((resolve, reject) => {
-                            const image = new Image();
-                            image.src = imageUrl;
-                            image.onload = resolve;
-                            image.onerror = reject;
-                        }).then(() => {
-                            return true;
-                        }).catch(error => {
-                            console.warn(error);
-                            niceAlert("Image could not be loaded - might require signing in, try a publicly available image.");
-                            return false;
-                        });
-                    }
-
-                    openDialog($customContent, {
-                        id: "customSkinDialog",
-                        modal: false,
-                        buttons: [{
-                            label: "Suggest it to Jason",
-                            onClick: function() {
-                                openUrl("https://jasonsavard.com/forum/t/checker-plus-for-gmail?ref=shareSkin");
-                            }
-                        }, {
-                            label: getMessage("testIt"),
-                            classList: ["filled"],
-                            onClick: async function() {
-                                if (await canLoadBackgroundImage()) {
-                                    byId("customSkin")?.remove();
-                                    addSkin({
-                                        id:"customSkin",
-                                        css: textarea.value,
-                                        image: customBackgroundImageUrl.value
-                                    });
-                                }
-                            }
-                        }, {
-                            label: getMessage("ok"),
-                            primary: true,
-                            onClick: async function(dialog) {
-                                if (await canLoadBackgroundImage()) {
-                                    customSkin.css = textarea.value;
-                                    customSkin.image = customBackgroundImageUrl.value;
-
-                                    addSkin(customSkin);
-                                    await storage.set("customSkin", customSkin);
-                                    dialog.close();
-                                }
-                            }
-                        }]
-                    });
-
-                    textarea.value = customSkin.css || "";
-                    customBackgroundImageUrl.value = customSkin.image || "";
-                }
-            }, {
-                label: getMessage("ok"),
-                primary: true,
-                onClick: function(dialog) {
-                    initNightMode();
-
-                    if (byId("previewSkin")) {
-                        removePreviewSkin();
-
-                        maybeRemoveBackgroundSkin(skinsSettings);
-
-                        if (attemptedToAddSkin) {
-                            const content = new DocumentFragment();
-
-                            const $checkbox = document.createElement("input");
-                            $checkbox.type = "checkbox";
-                            $checkbox.setAttribute("disabled", "");
-                            $checkbox.setAttribute("style", "margin-left:8px;vertical-align: middle;opacity: 1");
-                            
-                            content.append("Use the checkbox", $checkbox, "to add skins!");
-
-                            openDialog(content).then(response => {
-                                if (response == "ok") {
-                                    attemptedToAddSkin = false;
-                                }
-                            });
-                            const $addButton = selector("#skinsDialog #availableSkins j-item.selected .addButton");
-                            $addButton.scrollIntoViewIfNeeded?.();
-                            $addButton.addEventListener("transitionend", () => {
-                                $addButton.classList.toggle("highlight");
-                            }, {once: true});
-                            $addButton.classList.toggle("highlight");
-                        } else {
-                            dialog.close();
-                        }
-                        
-                    } else {
-                        dialog.close();
-                    }
-                }
-            }]
-        });
-
-        const skinDetails = document.createElement("div");
-        skinDetails.id = "skinAuthorWrapper";
-        skinDetails.classList.add("flex");
-
-        const skinAuthorInner = document.createElement("div");
-        skinAuthorInner.id = "skinAuthorInner";
-
-        const skinBy = document.createElement("span");
-        skinBy.classList.add("skin-by");
-
-        const skinText = document.createElement("span");
-        skinText.setAttribute("msg", "skin");
-        skinText.textContent = getMessage("skin") + " " + getMessage("by");
-
-        skinBy.appendChild(skinText);
-
-        const skinAuthor = document.createElement("a");
-        skinAuthor.id = "skinAuthor";
-        skinAuthor.target = "_blank";
-
-        skinAuthorInner.append(skinBy, skinAuthor);
-        skinDetails.append(skinAuthorInner);
-
-        selector("#skinsDialog #native-dialog-menu").prepend(skinDetails);
-	}).catch(error => {
-		console.error(error);
-		showError("There's a problem, try again later or contact the developer!");
-	}).finally(() => {
-        hideSpinner();
-    });
 }
 
 async function resizeInboxPatch() {
@@ -5918,18 +4517,6 @@ async function maybeRenderAccounts() {
     if (JSON.stringify(previousMailIds) !== JSON.stringify(currentMailIds)) {
         hideToast();
         renderAccounts();
-    }
-}
-
-async function initNightMode() {
-    const nightModeSkin = await storage.get("nightModeSkin");
-    if (nightModeSkin) {
-        const currentHour = new Date().getHours();
-        if (currentHour < 7 || currentHour >= 19) {
-            addSkin(nightModeSkin);
-        } else {
-            removeSkin(nightModeSkin);
-        }
     }
 }
 
@@ -6044,24 +4631,6 @@ async function init() {
             el.classList.add("disableTransition");
             el.classList.remove("active");
         });
-        // commented because it was causing incomplete transition https://jasonsavard.com/forum/discussion/5149/issue-with-checker-gmails-popup-ignoring-mouse-v21-5-1-v21-5-2
-        //$("#openEmailSection").classList.add("active");
-	} else if (location.href.includes("action=getUserMediaDenied") || location.href.includes("action=getUserMediaFailed")) {
-        setTimeout(function() {
-            const params = {};
-            
-            const accountEmail = getUrlValue("accountEmail");
-            params.account = getAccountByEmail(accountEmail);
-            params.skipAnimation = true;
-            
-            if (getUrlValue("mediaType") == "voiceEmail") {
-                params.voiceEmail = true;
-            } else {
-                params.videoEmail = true;
-            }
-            
-            openComposeSection(params);
-        }, 1)
 	}
 	
     window.addEventListener("resize", function() {
@@ -6138,23 +4707,21 @@ async function init() {
             if (e.key == 'c' && !isCtrlPressed(e)) {
                 selector("#inbox .account").querySelector(".compose").dispatchEvent(new Event("mouseup"));
             } else if (e.key == 'o' || e.key == "Enter") {
-                if (!isComposeView()) {
-                    if ($activeMail) { // found unread email so open the email
-                        if (e.key == "Enter") {
-                            // enter toggles between preview mode
-                            if (isEmailView()) {
-                                //openInbox();
-                            } else {
-                                $activeMail.dispatchEvent(new Event("mouseup"));
-                            }
+                if ($activeMail) { // found unread email so open the email
+                    if (e.key == "Enter") {
+                        // enter toggles between preview mode
+                        if (isEmailView()) {
+                            //openInbox();
                         } else {
-                            $activeMail.querySelector(".openMail").dispatchEvent(new Event("mouseup"));
+                            $activeMail.dispatchEvent(new Event("mouseup"));
                         }
-                    } else { // no unread email so open the inbox instead
-                        executeAccountAction(accounts[0], "openInbox").then(() => {
-                            closeWindow({source:"openInboxShortcutKey"});
-                        })
+                    } else {
+                        $activeMail.querySelector(".openMail").dispatchEvent(new Event("mouseup"));
                     }
+                } else { // no unread email so open the inbox instead
+                    executeAccountAction(accounts[0], "openInbox").then(() => {
+                        closeWindow({source:"openInboxShortcutKey"});
+                    })
                 }
             } else if (e.key == "ArrowLeft" || e.key == "ArrowRight") {
                 if (isEmailView()) {
@@ -6249,13 +4816,7 @@ async function init() {
                 $content.querySelectorAll(".ctrlKey").forEach(node => node.textContent = DetectClient.isMac() ? "⌘" : "Ctrl");
 
                 openDialog($content, {
-                    title: getMessage("keyboardShortcuts"),
-                    buttons: [{
-                        label: getMessage("moreInfo"),
-                        onClick: function() {
-                            openUrl("https://jasonsavard.com/wiki/Keyboard_shortcuts?ref=gmailShortcutDialogMoreInfo");
-                        }
-                    }]
+                    title: getMessage("keyboardShortcuts")
                 });
             } else if (isCtrlPressed(e) && e.key == 'r') {
                 refresh();
@@ -6281,7 +4842,7 @@ async function init() {
 	
 	onClick(".logo-and-title", async function() {
 		if (await storage.get("clickingCheckerPlusLogo") == "openHelp") {
-			openUrl("https://jasonsavard.com/wiki/Checker_Plus_for_Gmail?ref=GmailChecker");
+			openUrl("options.html");
 		} else {
             await sendMessageToBG("openGmail");
 			closeWindow({source:"logoAndTitle"});
@@ -6504,14 +5065,6 @@ async function init() {
         openUrl("options.html?ref=popup");
     });
 
-    onClick(".feedback", function() {
-        openUrl("https://jasonsavard.com/forum/t/checker-plus-for-gmail?ref=GmailCheckerOptionsMenu");
-    });
-
-    onClick(".followMe", function() {
-        openUrl("https://jasonsavard.com/?followMe=true&ref=GmailCheckerOptionsMenu");
-    });
-
 	onClick(".close", function() {
 		window.close();
 	});
@@ -6540,26 +5093,6 @@ async function init() {
 	
     sendMessageToBG("stopAllSounds");
 	
-    if (isDetached
-        && !isRequestingPermission
-        && !await storage.get("popoutMessage")
-        && !previewMailId
-        && !location.href.includes("action=getUserMediaDenied")
-        && !location.href.includes("action=getUserMediaFailed")
-        && !location.href.includes("source=grantedAccess")) {
-        openDialog("For more popout options like creating shortcuts visit the Popout FAQ", {
-            buttons: [{
-                label: getMessage("moreInfo"),
-                onClick: function(dialog) {
-                    dialog.close();
-                    openUrl("https://jasonsavard.com/wiki/Popout?ref=gmailPopoutDialog");
-                }
-            }]
-        });
-
-        storage.enable("popoutMessage");
-	}
-
 	initPopupView();
 
     if (isRequestingPermission) {
@@ -6596,7 +5129,6 @@ async function init() {
     
             if (!DetectClient.isFirefox() && !chrome.runtime.getContexts) {
                 await niceAlert("You must update your browser to continue using Checker Plus.");
-                openUrl("https://jasonsavard.com/wiki/Unstable_browser_channel?ref=no-contexts-api-from-popup");
             } else {
                 if (accountAddingMethod == "autoDetect" && !await hasGmailHostPermission()) {
                     if (await openHostPermissionDialog() == "ok") {
@@ -6638,11 +5170,6 @@ async function init() {
                         openDialog(message, {
                             ok: false,
                             buttons: [{
-                                label: getMessage("help"),
-                                onClick: function() {
-                                    openUrl("https://jasonsavard.com/wiki/Auto-detect_sign_in_issues");
-                                }
-                            }, {
                                 label: getMessage("options"),
                                 onClick: function() {
                                     openUrl("options.html#accounts");
@@ -6699,8 +5226,6 @@ async function init() {
         await renderAccounts();
         console.timeEnd("renderAccounts");
 
-        // patch for https://jasonsavard.com/forum/discussion/comment/22430#Comment_22430
-        // patch2 above
         if (selector("#inboxSection").clientHeight < document.body.clientHeight) {
             console.info("Brave patch");
             //console.info($("#inboxSection app-header-layout").height())

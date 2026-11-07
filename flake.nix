@@ -21,6 +21,7 @@
             pkgs.git
             pkgs.nodejs_22
             pkgs.unzip
+            pkgs.just
           ];
 
           FIREFOX_BINARY = "${pkgs.firefox}/bin/firefox";

@@ -28,7 +28,6 @@
 	"unsubscribe": {"message": "Unsubscribe"},
 	
 	"enterAnAmount": {"message": "You must enter an amount!"},
-	"minimumAmount": {"message": "You must contribute a minimum of $1"},
 	"amount": {"message": "Amount"},
 	"continue": {"message": "Continue"},
 
@@ -40,9 +39,7 @@
 	"developingMoreSuggestions": {"message": "and I'm working on more of your $1"},
 	"developingMoreSuggestions_suggestions": {"message": "suggestions"},
 
-	"alreadyDonated": {"message": "Already contributed"},
 
-	"currencyCode": {"message": "USD"},
 
 	"help": {"message": "Help"},
 	"all": {"message": "All"},
@@ -61,7 +58,6 @@
 
 	"failureWithPayPalPurchase": {"message": "Canceled or failure with transaction! Try $1 instead?"},
 	
-	"thankYouForYourContribution": {"message": "The features are now unlocked. Thank you for your contribution!"},
 
 	"volume": {"message": "Volume"},
 
@@ -266,7 +262,7 @@
 	"EOM": {"message": "EOM"},
 	"EOMToolTip": {"message": "End Of Message"},
 
-	"tooManyUnread": {"message": "Only $1 emails at a time will be actioned to prevent timeouts. Too many emails? Click the other solutions button."},
+	"tooManyUnread": {"message": "Only $1 emails can be processed at a time. To act on more emails at once, open Gmail."},
 
 	"contacts": {"message": "Contacts"},
 	"contactsMobile": {"message": "M"},
@@ -331,9 +327,6 @@
 	"alias": {"message": "Alias"},	
 	"addEmailAlias": {"message": "Add an alias to your email address"},	
 
-	"voiceInput": {"message": "Voice Input"},	
-	"enableVoiceInputToolTip": {"message": "Adds a microphone at the bottom of a new message or reply box in your Gmail webpage"},	
-	"voiceInputSuggestions": {"message": "Enable suggestions"},
 		
 	"differentSounds": {"message": "Sounds for different accounts, labels or people"},
 
@@ -399,7 +392,6 @@
 	"voiceTest": {"message": "Test voice"},
 	"feedback": {"message": "Feedback"},
 
-	"followMe": {"message": "Follow me"},
 	"shareIntro": {"message": "Try out this awesome Chrome extension"},
 
 	"removeShareLinks": {"message": "Hide share links"},
@@ -463,7 +455,6 @@
 	"ok": {"message": "OK"},
 	"from": {"message": "From"},
 
-	"contribute": {"message": "Contribute"},
 	"popout": {"message": "Popout"},
 	"openPopout": {"message": "Open popout"},
 
@@ -483,12 +474,8 @@
 	"compact": {"message": "Compact"},
 
 	"copyEmailAddress": {"message": "Copy email address"},
-	"skin": {"message": "Skin"},
-	"skins": {"message": "Skins"},
 	"transparent": {"message": "Transparent"},
 	"update": {"message": "Update"},
-    "addSkinsOrThemes": {"message": "Skins & Themes"},
-    "disabledSkinsUseEnable": {"message": "You disabled the skins, use the Enable button"},
 
 	"autoAdvanceTo": {"message": "Auto-advance to"},
 	"newer": {"message": "Newer"},
@@ -496,7 +483,6 @@
 	"conversationList": {"message": "Conversation list"},
 
 	"starringAppliesInboxLabel": {"message": "Starring applies Inbox label"},
-	"otherAmount": {"message": "Other amount"},
 
 	"makeButtonOpenGmail": {"message": "Make the button open Gmail"},
 	"guideForPrimaryCategory": {"message": "Guide for Primary category"},
@@ -505,8 +491,6 @@
 	"selectEmailAccount": {"message": "Select an email account"},
 	"uncheckInboxLabel": {"message": "Uncheck the Inbox label"},
 	"checkPrimaryOrMore": {"message": "Check the Primary or more labels"},
-	"makeThisAMonthlyContribution": {"message": "Make this a monthly contribution"},
-	"makeThisAMonthlyContributionTooltip": {"message": "Help maintain my user support and updates"},
 
 	"openInNewTab": {"message": "Open in new tab"},
 	"openInPopup": {"message": "Open in popup"},
@@ -534,12 +518,7 @@
 
 	"alwaysSpeak": {"message": "Always speak"},
 
-	"extraFeaturesPopup1": {"message": "These dimmed out options are extra features I spent a lot of time developing."},
-	"extraFeaturesPopup2": {"message": "To unlock these features, contribute an amount in support of my work."},
-	"extraFeaturesMonthlyBlurb": {"message": "This feature requires a subscription because of the quota imposed on me by the Gmail API. Note: Most extra features only require a one time payment to support me."},
-	"monthlyContribution": {"message": "Monthly contribution"},
-	"manuallyAddingMultipleAccountsCost": {"message": "The default auto-detect supports unlimited accounts for free."},
-    "manuallyAddingMultipleAccountsCost2": {"message": "The add accounts method supports $1 accounts for free, more than $1 requires a contribution to cover server costs with realtime notifications."},
+    "accountLimitReached": {"message": "This installation supports up to $1 accounts."},
     "realtimeForMultipleAccounts": {"message": "Realtime notifications for multiple accounts"},
 
 	"admin": {"message": "Admin"},
@@ -565,21 +544,12 @@
 	"markedAsDone": {"message": "Marked as done"},
     "archived": {"message": "Archived"},
 
-	"uploadSound": {"message": "Upload sound"},
-	"recordSound": {"message": "Record sound"},
 	"save": {"message": "Save"},
 
-	"voiceEmail": {"message": "Voice email"},
-	"videoEmail": {"message": "Video email"},
-	"voiceMessage": {"message": "Voice message"},
-	"videoMessage": {"message": "Video message"},
-	"syncContacts": {"message": "Sync contacts"},
 
-	"playVideosInsideGmail": {"message": "Play videos inside Gmail"},
 
 	"download": {"message": "Download"},
 
-	"sendVoiceOrVideoEmails": {"message": "Send voice or video emails"},
 
 	"labelAdded": {"message": "Label added"},
 	"labelRemoved": {"message": "Label removed"},
@@ -627,7 +597,6 @@
 	"in": {"message": "in"},
 	"autoCollapseConversations": {"message": "Auto collapse conversations"},
 	"voiceCommands": {"message": "Voice commands"},
-	"deleteCustomSounds": {"message": "Delete custom sounds"},
 	"noUpdates": {"message": "No updates."},
 	"forward": {"message": "Forward"},
 	"realtime": {"message": "Real-time"},
@@ -640,7 +609,6 @@
 	"onetime": {"message": "One-time"},
 	"includesExtraFeaturesForX": {"message": "Includes the extra features for $1"},
     "includesExtraFeaturesForAllMyExtensions": {"message": "Includes the extra features for ALL my extensions"},
-	"unlockOtherExtensions": {"message": "Unlock the other extensions by opening their contribute page and use the Already Contributed link above."},
 
 	"card": {"message": "Card"},
 	"bitcoin": {"message": "Bitcoin"},
@@ -709,7 +677,6 @@
     "confirmationCode": {"message": "confirmation code"},
     "authentification": {"message": "authentification"},
 
-    "nightMode": {"message": "Night mode"},
     "addReaction": {"message": "Add reaction"},
 
     "deleteAfterOTP": {"message": "Delete email after copying code (OTP)"},
@@ -736,7 +703,6 @@
 
 	"subscriptionFeatures": {"message": "Subscription features"},
     
-    "previewingMarksAsReadNotice": {"message": "Previewing emails marks them as read and removes them from this window, you can change that in the Options > $1"},
     "reducedDonationAd_popup_line1": {"message": "Good news long time user!"},
     "reducedDonationAd_popup_line2": {"message": "Get the $1 for only $2"},
     "addToTasks": {"message": "Add to tasks"},

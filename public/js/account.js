@@ -1,4 +1,3 @@
-// Copyright Jason Savard
 "use strict";
 
 function Account() {
@@ -75,15 +74,15 @@ function Account() {
             
             var regexs = new Array();
             
-            regexs.push(/ on [a-z]{3}, [a-z]{3} \d+/i);	// On Wed, Dec 28, 2011 at 12:36 AM, Jason <jaso
+            regexs.push(/ on [a-z]{3}, [a-z]{3} \d+/i);	// On Wed, Dec 28, 2011 at 12:36 AM, Name <name
             regexs.push(/ on [a-z]{3} \d+\/\d+\/\d+/i);	// On Wed 15/02/12  8:23 AM , Wade Konowalchuk
-            regexs.push(/ on \d+[\/|-]\d+[\/|-]\d+/i);	// on 2011/12/28 Jason <apps@...
-            regexs.push(/ on \w*, \w* \d+(st)?, \d+,/i);	// On Thursday, October 31, 2013, Jason wrote:   OR   On Wednesday, October 15, 2014, Jason <jasonsavard@gmail.com> wrote:
-            regexs.push(/ on \w*, \w* \d+(st)?, \d+\:/i);	// On Thursday, Oct 31, 1:02 PM, Jason wrote:
+            regexs.push(/ on \d+[\/|-]\d+[\/|-]\d+/i);	// on 2011/12/28 Name <apps@...
+            regexs.push(/ on \w*, \w* \d+(st)?, \d+,/i); // Gmail quoted reply headers
+            regexs.push(/ on \w*, \w* \d+(st)?, \d+\:/i);	// On Thursday, Oct 31, 1:02 PM, Name wrote:
             regexs.push(/ >? on \w* \d+, \d+, at/i);	// In!  > On Oct 5, 2014, at 9:32 AM ...
             regexs.push(/ (on)? ([a-z]{3} )?[a-z]{3} \d+,? \d+ /i); 		// On(optional) Fri(optional) May 04 2012 15:54:46
             regexs.push(/ (on)? ([a-z]{3} )?\d+,? [a-z]{3}/i); 		// On(optional) Fri(optional) 28 April 2015 at??? 13:17
-            //regexs.push(/ \d+[\/|-]\d+[\/|-]\d+/i);		// 2011/12/28 Jason <apps@...
+            //regexs.push(/ \d+[\/|-]\d+[\/|-]\d+/i);		// 2011/12/28 Name <apps@...
             regexs.push(/ [\-]+ original message/i); // -------- Message original -------- 
             regexs.push(/ [\-]+ message original/i); // -------- original Message -------- 
             regexs.push(/ ?sent from: /i);
@@ -92,7 +91,7 @@ function Account() {
             regexs.push(/ ?Envoyé de mon i/);
             regexs.push(/ ?cc: /i);
             regexs.push(/ date: /i); // removed the '?' because the word up'date' would stop the filter
-            regexs.push(/ ?from: /i); //great From: Jason
+            regexs.push(/ ?from: /i); //great From: Name
             regexs.push(/ ?Reply to this email to comment on this status./i); // facebook ending
             regexs.push(/ subject: re: /i); // facebook ending
             // DONT use because passing subject string with unintential regex syntax screwed it up like ] and [ etc.
@@ -258,7 +257,7 @@ function Account() {
             atomFeed = AtomFeed.INBOX;
         }
 
-        // now only using cache for ensuremaiaddress because there were duplicate mail issues https://jasonsavard.com/forum/discussion/comment/16273#Comment_16273
+        // now only using cache for ensuremaiaddress because there were duplicate mail issues
         const useCache = params.ensureMailAddressIdentifiedFlag && cachedInboxFeedDetails;
         let responseStatus;
         let responseUrl;
@@ -951,7 +950,7 @@ function Account() {
 	   // this will alter the mailArray and keep the polymer data binding
 	   //Array.prototype.push.apply(mailArray, newestMailArray);
 
-       // patch for duplicate emails when calling refresh twice ie. popup -> refresh(); refresh(true); https://bitbucket.org/jasonsav/checker-plus-for-gmail/issues/210/duplicate-mails
+       // patch for duplicate emails when calling refresh twice ie. popup -> refresh(); refresh(true);
        newestMailArray.forEach(newestMail => {
             if (newestMail.id && mailArray.find(mail => mail.id == newestMail.id)) {
                 //console.log("duplicate found");
@@ -1059,7 +1058,7 @@ function Account() {
                    }
                 } else if (that.errorCode == JError.GOOGLE_ACCOUNT_WITHOUT_GMAIL) {
                    if (useHtml) {
-                       $instructions.append( createButton("https://jasonsavard.com/wiki/Google_Accounts_without_Gmail?ref=autoDetectPopupError", "moreInfo") );
+                       $instructions.append("Only accounts with Gmail enabled can be checked.");
                    } else {
                        instructions = "Only Gmail or Google Apps can be polled";
                    }
@@ -1089,7 +1088,7 @@ function Account() {
                     }
                } else {
                    if (useHtml) {
-                       $instructions.append($refreshHtml, createButton("https://jasonsavard.com/wiki/Auto-detect_sign_in_issues?ref=autoDetectPopupError", "help"));
+                       $instructions.append($refreshHtml);
                    } else {
                        instructions = "Refresh or try signing out/in or " + getMessage("addAccount");
                    }
@@ -2164,11 +2163,11 @@ function Account() {
 		   if (!message.content) {
 			   message.content = "";
 		   }
-		   message.content += " [File attached] But this extension could not process it. Use <a href='https://jasonsavard.com/forum/t/checker-plus-for-gmail?ref=unknownMimeType'>Checker Plus forum</a> to help me with this issue.";
+		   message.content += " This attachment could not be previewed. Open the message in Gmail to view it.";
 	   } else {
 		   if (!message.textContent && !message.content) {
 			   logError("must add logic for mimetype: " + part.mimeType, part);
-			   message.content = "Error unknown mimetype: " + part.mimeType + " <br><br>Search or post this bug on the <a href='https://jasonsavard.com/forum/t/checker-plus-for-gmail?ref=unknownMimeType'>Checker Plus forum</a>";
+			   message.content = "Unsupported MIME type: " + part.mimeType;
 		   } else {
 			   if (part.mimeType != "text/x-watch-html" && part.mimeType != "text/x-amp-html") { // ignore x-watch (Apple Watch), also ignore text/x-amp-html because: "It’s recommended structuring your MIME part with text/plain first, text/x-amp-html second, and text/html last"
 				   logError("must add logic for mimetype (but found other content): " + part.mimeType, part);
@@ -2472,7 +2471,7 @@ function Account() {
 
         console.log("text response", text);
 
-        // patch seems sometimes couldn't mark as read or delete and the response is a redirect to the spreauth url, ref: https://jasonsavard.com/forum/discussion/comment/36695#Comment_36695
+        // patch seems sometimes couldn't mark as read or delete and the response is a redirect to the spreauth url
         // v2 watch out cause in Chrome it was <src and in Firefox it was <scr ???
         //text = `<scr "https://mail.google.com/mail/u/0/spreauth"`
         const regex = /https?:\/\/[\w.-]+\/[\w\/.-]*spreauth[\w\/.-]*/g;
@@ -2487,13 +2486,6 @@ function Account() {
             });
         }
         
-        if (params.action == MailAction.DELETE || params.action == MailAction.MARK_AS_READ || params.action == MailAction.ARCHIVE) {
-            const gmailSettings = await params.mail.account.getSetting("gmailSettings");
-            if (gmailSettings.conversationViewMode === false && await storage.firstTime("conversationViewWarningShown")) {
-                openUrl("https://jasonsavard.com/wiki/Conversation_View_issue");
-            }
-        }
-
         return text;
    }
    
@@ -3402,7 +3394,7 @@ function Account() {
 
 			if (labelToUse == SYSTEM_INBOX || labelToUse == SYSTEM_IMPORTANT || labelToUse == SYSTEM_IMPORTANT_IN_INBOX || labelToUse == SYSTEM_PRIMARY || labelToUse == SYSTEM_PURCHASES || labelToUse == SYSTEM_FINANCE || labelToUse == SYSTEM_SOCIAL || labelToUse == SYSTEM_PROMOTIONS || labelToUse == SYSTEM_UPDATES || labelToUse == SYSTEM_FORUMS) {
 				labelToUse = "inbox"; // mbox changed to inbox
-			} else if (labelToUse == SYSTEM_ALL_MAIL || !labelToUse) { // if undefined refer to mysterious bug https://jasonsavard.com/forum/discussion/6551/open-in-webmail-button-doesnt-work#latest
+			} else if (labelToUse == SYSTEM_ALL_MAIL || !labelToUse) { // Use the default URL when the label is missing.
 				labelToUse = "all";
 			} else if (labelToUse == SYSTEM_UNREAD) {
 				labelToUse = "search/label%3Aunread";

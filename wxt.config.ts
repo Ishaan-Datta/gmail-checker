@@ -26,7 +26,6 @@ export default defineConfig({
   manifest: {
     name: "Checker Plus for Gmail",
     description: "__MSG_description__",
-    homepage_url: "https://jasonsavard.com?ref=homepage_url&ext=gmail",
     browser_specific_settings: {
       gecko: {
         id: "checkerplusforgmail@jasonsavard.com",
@@ -92,15 +91,6 @@ export default defineConfig({
     host_permissions: ["https://mail.google.com/"],
     optional_host_permissions: ["https://*.googleusercontent.com/"],
     web_accessible_resources: [
-      {
-        resources: ["options.html", "contribute.html"],
-        matches: [
-          "https://*.jasonsavard.com/*",
-          "https://checkout.stripe.com/*",
-          "https://www.paypal.com/*",
-          "https://nowpayments.io/*",
-        ],
-      },
       {
         resources: ["css/tabletView.css"],
         matches: ["https://mail.google.com/*"],

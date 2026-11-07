@@ -3,6 +3,7 @@
 node_modules/
 result
 .direnv
+result-*
 
 # Original packaged input; editable sources are extracted into this repository.
 checkergmail.xpi

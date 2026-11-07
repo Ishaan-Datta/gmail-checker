@@ -1,5 +1,3 @@
-// Copyright Jason Savard
-
 function onLoad() {
     var popupWindowPort;
 
@@ -40,14 +38,6 @@ function onLoad() {
     var MOBILE_URL_PROMOTIONS = MOBILE_URL_PREFIX + MOBILE_URL_PRIORITY + encodeURIComponent("^smartlabel_promo");
     var MOBILE_URL_UPDATES = MOBILE_URL_PREFIX + MOBILE_URL_PRIORITY + encodeURIComponent("^smartlabel_notification");
     var MOBILE_URL_FORUMS = MOBILE_URL_PREFIX + MOBILE_URL_PRIORITY + encodeURIComponent("^smartlabel_group");
-
-    function addStyle(css){
-        var s = document.createElement('style');
-        s.setAttribute('id', 'checkerPlusForGmail');
-        s.setAttribute('type', 'text/css');
-        s.appendChild(document.createTextNode(css));
-        return (document.getElementsByTagName('head')[0] || document.documentElement).appendChild(s);
-    }
 
     function getCookie(c_name) {
         if (document.cookie.length > 0) {
@@ -142,8 +132,6 @@ function onLoad() {
                 //label = label.replace(/[^A-Za-z0-9']/g, '-');
                 location.href = "#tl/" + label;
             }
-        } else if (message.action == "invert") {
-            addStyle(" body img {filter:invert(100%)} ");
         }
     });
     

@@ -1,4 +1,3 @@
-// Copyright Jason Savard
 "use strict";
 
 var commonJSLoaded = true;
@@ -729,9 +728,6 @@ class DetectClientClass {
         }
     }
 
-    getFirefoxDetails() {
-        return fetchJSON("https://jasonsavard.com/getBrowserDetails");
-    }
 }
 
 const DetectClient = new DetectClientClass();
@@ -763,16 +759,6 @@ function customShowError(error) {
             div.style.cssText = "background:red;color:white;padding:5px;z-index:999";
             div.textContent = error;
 
-            if (new String(error).includes("UnknownError") || new String(error).includes("Internal error")) {
-                div.textContent += " ";
-
-                const a = document.createElement("a");
-                a.textContent = "See solution";
-                a.href = "https://jasonsavard.com/wiki/Corrupt_browser_profile?ref=unknown-internal-error";
-                a.target = "_blank";
-                div.appendChild(a);
-            }
-
             document.body.prepend(div);
         });
     } else {
@@ -786,10 +772,10 @@ function displayUncaughtError(error) {
 
     const indexedDBError = lowerCaseErrorStr.includes("indexeddb");
     const bucketError = lowerCaseErrorStr.includes("bucket data");
-    const unrelatedToDB = lowerCaseErrorStr.includes("unrelated to the database"); // refer to: https://jasonsavard.com/forum/discussion/comment/37034#Comment_37034
+    const unrelatedToDB = lowerCaseErrorStr.includes("unrelated to the database");
     
     const messageSendingError = lowerCaseErrorStr.includes("could not establish connection") || lowerCaseErrorStr.includes("a listener indicated an asynchronous");
-    const sidePanelError = lowerCaseErrorStr.includes("sidepanel api not available"); // happens for avast users: https://jasonsavard.com/forum/d/8533-error-sidepanel-api-not-available/4
+    const sidePanelError = lowerCaseErrorStr.includes("sidepanel api not available"); // happens for avast users
 
     if (messageSendingError || sidePanelError) {
         if (inLocalExtension) {
@@ -806,25 +792,9 @@ function displayUncaughtError(error) {
             // must catch errors here to prevent onerror loop
 
             if (error.cause == ErrorCause.DB_ERROR || indexedDBError || bucketError || unrelatedToDB) {
-                showError(error, {
-                    id: "corruptProfile",
-                    text: "See solution",
-                    onClick: () => {
-                        let url = "https://jasonsavard.com/wiki/Corrupt_browser_profile";
-                        if (bucketError) {
-                            url += "?error=bucket";
-                        }
-                        openUrl(url);
-                    }
-                });
+                showError(error, {id: "corruptProfile"});
             } else {
-                showError(errorStr, {
-                    id: "sendFeedback",
-                    text: "Send feedback",
-                    onClick: () => {
-                        openUrl("https://jasonsavard.com/forum/t/checker-plus-for-gmail?ref=send-feedback");
-                    }
-                });
+                showError(errorStr, {id: "sendFeedback"});
             }
         } catch (e) {
             console.error("showError failed: ", e);
@@ -1307,7 +1277,7 @@ Date.parse = function(dateStr) {
 	/* Convert the incoming date into a javascript date
 	 * 2006-04-28T09:00:00.000-07:00
 	 * 2006-04-28T09:00:00.000Z
-	 * 2010-05-25T23:00:00Z (new one from jason)
+	 * 2010-05-25T23:00:00Z
 	 * 2006-04-19
 	 */
 	var parts = DATE_TIME_REGEX.exec(dateStr);
@@ -1745,7 +1715,7 @@ function parseDate(dateStr) {
 	 * 2012-09-26T11:42:00-04:00
 	 * 2006-04-28T09:00:00.000-07:00
 	 * 2006-04-28T09:00:00.000Z
-	 * 2010-05-25T23:00:00Z (new one from jason)
+	 * 2010-05-25T23:00:00Z
 	 * 2006-04-19
 	 */
 
@@ -1931,7 +1901,6 @@ async function initMisc(params = {}) {
             console.timeEnd("loadLocaleMessages");
             initCalendarNames(dateFormat.i18n);
             await initOauthAPIs();
-            Controller();
     
             ChromeTTS();
 
@@ -1943,7 +1912,7 @@ async function initMisc(params = {}) {
             globalThis.buttonIcon = new ButtonIcon();
             await buttonIcon.init();
 
-            // MUST USE promise with resolve because I could forget an await on one of these async functions above and could lead to race issue and undefined accounts or buttonIcon ref: https://jasonsavard.com/forum/discussion/comment/24170#Comment_24170
+            // Resolve after accounts and the toolbar icon are initialized.
             resolve();
         });
     }
@@ -1955,57 +1924,11 @@ async function initAllAccounts() {
     globalThis.ignoredAccounts = await retrieveAccounts("ignoredAccounts");
 }
 
-async function openContributeDialog(key, params = {}) {
-	if (params.monthly) {
-        const content = new DocumentFragment();
-        content.append(getMessage("extraFeaturesMonthlyBlurb"));
-        if (params.footerText) {
-            content.append(createBR(), createBR(), params.footerText);
-        }
-        return openDialog(content, {
-            cancel: true,
-            buttons: [{
-                label: getMessage("moreInfo"),
-                onClick: () => {
-                    openUrl("https://jasonsavard.com/wiki/Gmail_API_Quota?ref=contributeDialog");
-                }
-            }, {
-                label: getMessage("monthlyContribution"),
-                primary: true,
-                onClick: () => {
-                    openUrl(`contribute.html?action=${key}&contributionType=monthly`);
-                }
-            }]
-        })
-    } else if (params.addMultipleAccounts) {
-        const content = new DocumentFragment();
-        content.append(getMessage("manuallyAddingMultipleAccountsCost"), createBR(), createBR(), getMessage("manuallyAddingMultipleAccountsCost2", params.maxAccountsForFree), createBR(), createBR(), getMessage("extraFeaturesPopup2"));
-        return openDialog(content, {
-            title: getMessage("extraFeatures"),
-            cancel: true,
-            buttons: [{
-                label: getMessage("contribute"),
-                primary: true,
-                onClick: () => {
-                    openUrl(`contribute.html?action=${key}`);
-                }
-            }]
-        });
-	} else {
-        const content = new DocumentFragment();
-        content.append(getMessage("extraFeaturesPopup1"), createBR(), getMessage("extraFeaturesPopup2"))
-        return openDialog(content, {
-            title: getMessage("extraFeatures"),
-            cancel: true,
-            buttons: [{
-                label: getMessage("contribute"),
-                primary: true,
-                onClick: () => {
-                    openUrl(`contribute.html?action=${key}`);
-                }
-            }]
-        });
-	}
+function showLockedFeatureNotice(maxAccounts) {
+    if (maxAccounts !== undefined) {
+        return niceAlert(getMessage("accountLimitReached", maxAccounts));
+    }
+    return niceAlert(getMessage("donationRequired"));
 }
 
 async function setStorage(element, params) {
@@ -2014,14 +1937,9 @@ async function setStorage(element, params) {
 	if ((element.closest("[mustDonate]") || params.mustDonate) && !donationClickedFlagForPreventDefaults && !OFF_OR_DEFAULT) {
 		params.event.preventDefault();
         //params.event.stopImmediatePropagation(); // commented when using jdom so that other listeners can still process the event (ex. play sound on change)
-		openContributeDialog(params.key);
+		showLockedFeatureNotice();
 		return Promise.reject(JError.DID_NOT_CONTRIBUTE);
 	} else {
-        if (params.key == "sounds" && (params.value == "custom" || params.value == "record")) {
-            // ignore
-            return;
-        }
-
 		if (params.account) {
 			return params.account.saveSettingForLabel(params.key, params.label, params.value);
 		} else {
@@ -2330,15 +2248,6 @@ function initMessages(node) {
     }
 }
 
-async function donationClicked(action, monthly) {
-	if (await storage.get("donationClicked")) {
-		return true;
-	} else {
-		openContributeDialog(action, {monthly: monthly});
-		return false;
-	}
-}
-
 async function getChromeWindows() {
     const windows = await chrome.windows.getAll();
     // keep only normal windows and not app windows like debugger etc.
@@ -2461,42 +2370,25 @@ function toBool(str) {
 function getUrlValue(name, url) {
     url ||= globalThis.location?.href;
 
-    const urlObj = new URL(url, "https://jasondefault.com");
+    const urlObj = new URL(url, chrome.runtime.getURL("/"));
     return urlObj.searchParams.get(name);
 }
 
 function setUrlParam(url, name, value) {
-    const DEFAULT_DOMAIN = "https://jasondefault.com";
-
-    let urlObj;
-    let origin;
-
-    if (!url.includes("://")) {
-        let domain = DEFAULT_DOMAIN;
-        if (!url.startsWith("/")) {
-            domain += "/";
-        }
-
-        urlObj = new URL(domain + url);
-        origin = "";
-    } else {
-        urlObj = new URL(url, DEFAULT_DOMAIN);
-        origin = urlObj.origin;
-    }
-
-    const searchParams = urlObj.searchParams;
+    const urlObj = new URL(url, chrome.runtime.getURL("/"));
     if (value == null || value == "") {
-        searchParams.delete(name);
+        urlObj.searchParams.delete(name);
     } else {
-        searchParams.set(name, value);
+        urlObj.searchParams.set(name, value);
     }
 
-    url = `${origin}${urlObj.pathname}?${searchParams}`;
-    if (urlObj.hash) {
-        url += urlObj.hash;
+    if (/^[a-z][a-z\d+.-]*:/i.test(url)) {
+        return urlObj.href;
     }
-
-    return url;
+    if (url.startsWith("//")) {
+        return urlObj.href.slice(urlObj.protocol.length);
+    }
+    return urlObj.pathname + urlObj.search + urlObj.hash;
 }
 
 function getCookie(c_name) {
@@ -3552,7 +3444,7 @@ function OAuthForDevices(defaultParams) {
         setExpiryDate(tokenResponse);
         console.log("in refresh: " + tokenResponse.expiryDate.toString());
 
-        // patch #1 of 2 for access revoke concurrency issue, because array items were being overwritten : https://jasonsavard.com/forum/discussion/5171/this-access-was-revoked-error-keeps-happening-even-after-reinstalling-etc#latest
+        // patch #1 of 2 for access revoke concurrency issue, because array items were being overwritten
         // you can reproduce this by setting expired access tokens to ALL accounts and using old expiry dates and then reload the extension, it's intermittent
         const storedToken = await updateToken(tokenResponse, previousRefreshToken);
         if (!storedToken) {
@@ -3634,7 +3526,7 @@ function OAuthForDevices(defaultParams) {
         }
         if (tokenResponse) {
             await ensureToken(tokenResponse);
-            // patch #2 of 2 happened with 3+ accounts - access revoke concurrency issue : https://jasonsavard.com/forum/discussion/5171/this-access-was-revoked-error-keeps-happening-even-after-reinstalling-etc#latest
+            // patch #2 of 2 happened with 3+ accounts - access revoke concurrency issue
             params.tokenResponse = tokenResponse;
             try {
                 return await sendOAuthRequest(params);
@@ -3976,137 +3868,6 @@ function DetectSleepMode() {
 	}
 }
 
-function Controller() {
-	
-	Controller.DOMAIN = "https://apps.jasonsavard.com/";
-
-	// internal only for now
-	function callAjaxController(params) {
-		return fetchJSON(Controller.DOMAIN + "controller.php", params.data, {
-            method: params.method ? params.method : "GET",
-            headers: {
-                misc: location.href,
-                "item-id": ITEM_ID
-            }
-		});
-	}
-
-	Controller.verifyPayment = async function(itemID, emails) {
-		const response = await callAjaxController({
-            method: "POST",
-            data: {
-                action: "verifyPayment",
-                name: itemID,
-                email: emails
-            }
-        });
-
-        await Controller.processFeatures(response);
-
-        return response;
-	}
-	
-	Controller.getSkins = function(ids, timeMin) {
-		const data = {
-            action: "getSkins",
-            extension: "gmail",
-            misc: location.href
-        };
-
-        if (ids) {
-            data.ids = ids;
-        }
-
-		if (timeMin) {
-			data.timeMin = Math.round(new Date().diffInSeconds(timeMin)); // seconds elapsed since now
-		}
-		
-		return callAjaxController({data:data});
-	}
-
-	Controller.updateSkinInstalls = function(id, offset) {
-		var data = {};
-		data.action = "updateSkinInstalls";
-		data.id = id;
-		data.offset = offset;
-		data.misc = location.href;
-		
-		// had to pass misc as parameter because it didn't seem to be passed with header above
-		return callAjaxController({data:data});
-	}
-
-	Controller.processFeatures = async (paymentInfo) => {
-        await storage.set("paymentInfo", paymentInfo);
-
-        if (paymentInfo.unlocked) {
-            await storage.enable("donationClicked");
-            initRealtimeSync();
-            chrome.runtime.sendMessage({command: "featuresProcessed", paymentInfo: paymentInfo}, function(response) {});
-        }
-	}
-
-    Controller.convertUSDToOtherCurrency = (amount, currency) => {
-        currency ||= getMessage("currencyCode");
-        if (currency == "JPY") {
-            return amount * 100;
-        } else if (currency == "TWD") {
-            return amount * 30;
-        } else if (currency == "CNY") {
-            return amount * 7;
-        } else {
-            return amount;
-        }
-    }
-
-    Controller.getMinimumPayment = async () => {
-        const donationClickedFlag = await storage.get("donationClicked");
-
-        const MIN_PAYMENT_KEY = "_minimumPayment";
-        let minPaymentObj = shallowClone(await storage.get(MIN_PAYMENT_KEY) || {
-            onetime_payment: 10,
-            onetime_payment_reduced: 1,
-            onetime_payment_already_contributed: 5,
-            monthly_payment: 2,
-            yearly_payment: 20
-        });
-        
-        const DAYS_TO_CACHE = 10;
-        if (!minPaymentObj.lastFetchDate || minPaymentObj.lastFetchDate.diffInDays() <= -DAYS_TO_CACHE) {
-            try {
-                minPaymentObj = await callAjaxController({ data: { action: "getMinimumContribution" } });
-                minPaymentObj.lastFetchDate = new Date();
-                await storage.set(MIN_PAYMENT_KEY, minPaymentObj);
-            } catch (error) {
-                console.error("getMinimumPayment error: ", error);
-            }
-        } else {
-            console.log("cached min");
-        }
-
-        minPaymentObj.getOneTimePayment = function(currency) {
-            if (donationClickedFlag) {
-                return Controller.convertUSDToOtherCurrency(this.onetime_payment_already_contributed, currency);
-            } else {
-                return Controller.convertUSDToOtherCurrency(this.onetime_payment, currency);
-            }
-        }
-
-        minPaymentObj.getOneTimeReducedPayment = function(currency) {
-            return Controller.convertUSDToOtherCurrency(this.onetime_payment_reduced, currency);
-        }
-
-        minPaymentObj.getMonthlyPayment = function(currency) {
-            return Controller.convertUSDToOtherCurrency(this.monthly_payment, currency);
-        }
-
-        minPaymentObj.getYearlyPayment = function(currency) {
-            return Controller.convertUSDToOtherCurrency(this.yearly_payment, currency);
-        }
-
-        return minPaymentObj;
-    }
-}
-
 function replaceBase64UrlSafeCharacters(str) {
 	if (str) {
 		str = str.replace(/-/g, '+');
@@ -4282,7 +4043,7 @@ var syncOptions = (function() {
                 // because QUOTA_BYTES_PER_ITEM is sum of key + value STRINGIFIED! (again)
                 // watchout because the stringify adds quotes and slashes refer to https://developer.mozilla.org/en-US/docs/Web/JavaScript/Reference/Global_Objects/JSON/stringify
                 // so let's only use 70% of the max and leave the rest for stringification when the sync.set is called
-                var MAX_CHUNK_SIZE = Math.floor(chrome.storage.sync.QUOTA_BYTES_PER_ITEM * 0.60); // changed from 80 to 70, 60 ref: https://jasonsavard.com/forum/discussion/comment/24198#Comment_24198
+                var MAX_CHUNK_SIZE = Math.floor(chrome.storage.sync.QUOTA_BYTES_PER_ITEM * 0.60); // changed from 80 to 70, 60
     
                 console.log("syncOptions: saving data reason: " + reason + "...");
                 
@@ -4507,7 +4268,7 @@ var syncOptions = (function() {
                 throw new Error("jerror when exporting");
             }
         },
-		importIndexedDB: async function(obj, importFromFile) {
+		importIndexedDB: async function(obj) {
             // first (and only) item in array should be the "settings" objectstore that i setup when using the indexedb with this gmail checker
             const settingsObjectStore = obj[0];
             if (settingsObjectStore.name == storage.getStoreId()) {
@@ -4532,11 +4293,6 @@ var syncOptions = (function() {
                 }
                 try {
                     await Promise.all(promises);
-
-                    if (importFromFile) {
-                        const accounts = await retrieveAccounts();
-                        await verifyPayment(accounts);
-                    }
                 } catch (error) {
                     console.error(error);
                     throw new Error("Problem importing settings: " + error);
@@ -5211,20 +4967,6 @@ function blobToArrayBuffer(blob) {
 	});
 }
 
-function blobToBase64(blob) {
-	return new Promise(function(resolve, reject) {
-		var fileReader = new FileReader();
-		fileReader.onload = function() {
-			resolve(this.result);
-		};
-		fileReader.onabort = fileReader.onerror = function(e) {
-			reject(e);
-		};
-		fileReader.readAsDataURL(blob);
-	});
-}
-
-// usage: getAllAPIData({oauthForDevices:oAuthForPeople, userEmail:userEmail, url:"https://people.googleapis.com/v1/people/me/connections?pageSize=100&requestMask.includeField=" + encodeURIComponent("person.emailAddresses,person.names"), itemsRootId:"connections"}) 
 async function getAllAPIData(params) {
     if (params.pageToken) {
         params.url = setUrlParam(params.url, "pageToken", params.pageToken);
@@ -5332,16 +5074,13 @@ function showMessageNotification(title, message, error, errorType) {
         
         if (errorType == "extensionConflict") {
             notificationId = "extensionConflict";
-            buttonTitle = "Click here to resolve issue";
         } else if (errorType == "spreauth") {
             notificationId = `spreauthUrl_${error?.cause?.spreauthUrl}`;
             buttonTitle = getMessage("signIn");
         } else if (errorType == "corruptProfile") {
             notificationId = "corruptProfile";
-            buttonTitle = "Click for a solution";
         } else {
             notificationId = "error";
-            buttonTitle = "If this is frequent then click here to report it";
         }
 
         if (supportsNotificationButtons()) {
@@ -5350,7 +5089,9 @@ function showMessageNotification(title, message, error, errorType) {
             } else { // looks like Edge and maybe other browsers don't show contextMessage
                 options.message += " Error: " + errorMsg;
             }
-            options.buttons = [{title:buttonTitle}];
+            if (buttonTitle) {
+                options.buttons = [{title:buttonTitle}];
+            }
         } else {
             options.message += " Error: " + errorMsg;
         }
@@ -5414,7 +5155,7 @@ wrappedDB.syncExternally = async function(key) {
 
 function throwDBError(error) {
     console.error("DB error: ", error);
-    throw Error("Corrupt browser profile. See solution: https://jasonsavard.com/wiki/Corrupt_browser_profile", {cause: ErrorCause.DB_ERROR});
+    throw Error("Could not open extension storage. Try restarting your browser.", {cause: ErrorCause.DB_ERROR});
 }
 
 function getObjectStore(storeId, mode, key) {
@@ -5423,7 +5164,7 @@ function getObjectStore(storeId, mode, key) {
     } else {
         let trans;
         try {
-            // using relaxed - might have fixed slow issue and maybe corrupt issue: https://jasonsavard.com/forum/discussion/6104/slow-popup-window/p4
+            // using relaxed - might have fixed slow issue and maybe corrupt issue
             trans = wrappedDB.db.transaction([storeId], mode, {durability: "relaxed"});
 			trans.onabort = function(e) {
                 if (e.target.error == "QuotaExceededError") {
@@ -5816,7 +5557,7 @@ function IndexedDBStorage() {
             }, error => { // note: this is a onRejected else
                 that.openingPromise = null;
                 console.error(error);
-                showMessageNotification("Corrupted profile", "Click for more info", error, "corruptProfile");
+                showMessageNotification("Corrupted profile", "Try restarting your browser.", error, "corruptProfile");
                 throw error;
             });
 
@@ -6139,7 +5880,7 @@ function isColorTooLight(color, luminosity) {
                 return true;
             }
         } else {
-            let isYellow = rgb[0] == 255 && rgb[1] == 253 && rgb[2] == 33; // refer to https://jasonsavard.com/forum/discussion/comment/19187#Comment_19187
+            let isYellow = rgb[0] == 255 && rgb[1] == 253 && rgb[2] == 33;
             if (l >= 0.85 || isYellow) {
                 return true;
             }
@@ -6312,14 +6053,6 @@ async function getInstallDate() {
 
 function newLine(str) {
     return `${str}\n`;
-}
-
-function formatCurrency(number, currencyCode) {
-    const formatter = new Intl.NumberFormat(locale, {
-        style: 'currency',
-        currency: currencyCode || getMessage("currencyCode"),
-    });
-    return formatter.format(number);
 }
 
 async function getLanguageName(langCode) {

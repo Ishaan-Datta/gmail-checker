@@ -1269,26 +1269,6 @@ details[no-animation]::details-content {
     transition: none !important;
 }
 
-.recordSoundWrapper audio {opacity:0}
-.recordSoundWrapper j-input {
-    display:none;
-    margin-top:10px;
-}
-.recordSoundWrapper.recording #recordSoundButton,
-#recordVideoWrapper.recording #recordVideoButton {
-    --icon-color: red;
-    animation: pulsate 1.2s ease-out;
-    animation-iteration-count: infinite;
-}
-.recordSoundWrapper.recordedSound audio {opacity:1}
-.recordSoundWrapper.recordedSound j-input {display:block}
-
-@-webkit-keyframes pulsate {
-    0% {transform: scale(0.9)}
-    50% {transform: scale(1.1)}
-    100% {transform: scale(0.9)}
-}
-
 /* Browser supports interpolate-size */
 @supports (interpolate-size: allow-keywords) {
     :root {

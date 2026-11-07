@@ -1,4 +1,3 @@
-// Copyright Jason Savard
 "use strict";
 
 console.log("background.js loaded: " + new Date());
@@ -90,14 +89,6 @@ storagePromise.catch(error => {
 
 var detectSleepMode = new DetectSleepMode();
 let initCalled = false;
-
-function openUnstableWarningPage(ref) {
-    let url = "https://jasonsavard.com/wiki/Unstable_browser_channel";
-    if (ref) {
-        url = setUrlParam(url, "ref", ref);
-    }
-	openUrl(url);
-}
 
 async function getManagedStorage() {
     if (chrome.storage.managed) {
@@ -313,9 +304,6 @@ if (chrome.alarms) {
                 if (account) {
                     await getEmailsFromFCMUpdate(account);
                 }
-            } else if (alarm.name == Alarms.UPDATE_UNINSTALL_URL) {
-                // do this every day so that the daysellapsed is updated in the uninstall url
-                setUninstallUrl(getFirstEmail(accounts));
             } else if (alarm.name == Alarms.CLEAR_SUBJECTS_SPOKEN) {
                 storage.remove("_subjectsSpoken");
             } else if (alarm.name == Alarms.AUTOMATIC_RESTART) {
@@ -480,7 +468,7 @@ chrome.contextMenus.onClicked.addListener(async (info, tab) => {
             sendEmailParams.to = {email:await storage.get("quickComposeEmail")}; // name:storage.get("quickComposeEmailAlias")
             
             var originalMessage = sendEmailParams.message;
-            sendEmailParams.htmlMessage = sendEmailParams.message + "<br><br><span style='color:gray'>Sent from <a style='color:gray;text-decoration:none' href='https://jasonsavard.com/Checker-Plus-for-Gmail?ref=sendpage'>Checker Plus for Gmail</a></span>";
+            sendEmailParams.htmlMessage = sendEmailParams.message;
             // remove message since we put it into the htmlMessage and because it seems when gmail api sends in html only it generates the text/plain
             sendEmailParams.message = null;
             
@@ -531,38 +519,21 @@ chrome.contextMenus.onClicked.addListener(async (info, tab) => {
     }
 });
 
-async function setUninstallUrl(email) {
-	if (chrome.runtime.setUninstallURL) {
-		await storagePromise; // previously used await initMisc() but this caused race condition because setUninstallUrl did not have an await in the rest of the code and thus initMisc was called twice consecutively
-		var url = "https://jasonsavard.com/uninstalled?app=gmail";
-		url += "&version=" + encodeURIComponent(chrome.runtime.getManifest().version);
-		url += "&daysInstalled=" + await daysElapsedSinceFirstInstalled();
-		if (email && !/mail\.google\.com/.test(email)) {
-            url += "&e=" + encodeURIComponent(btoa(email));
-            storage.set("_uninstallEmail", email);
-		}
-		chrome.runtime.setUninstallURL(url);
-	}
-}
-
 async function onButtonClicked(notificationId, buttonIndex) {
 	console.log("onbuttonclicked", notificationId, buttonIndex);
     // only load initMisc if needed because it might throw corrupt errors
 	if (notificationId == "message") {
 		// nothing
 	} else if (notificationId == "error") {
-		openUrl(Urls.NotificationError);
 		chrome.notifications.clear(notificationId, function() {});
 		sendGA("errorNotification", "clicked button on notification");
 	} else if (notificationId == "extensionConflict") {
-		openUrl(Urls.ExtensionConflict);
 		chrome.notifications.clear(notificationId, function() {});
 		sendGA("errorNotification", "clicked button on notification");
 	} else if (notificationId.includes("spreauthUrl_")) {
 		openUrl(notificationId.split("spreauthUrl_")[1]);
 		chrome.notifications.clear(notificationId, function() {});
 	} else if (notificationId == "corruptProfile") {
-		openUrl(Urls.CorruptProfile);
 		chrome.notifications.clear(notificationId, function() {});
 		sendGA("errorNotification", "clicked button on notification");
 	} else {
@@ -599,12 +570,8 @@ globalThis.addEventListener("notificationclick", event => {
         if (email) {
             email.open();
         }
-    } else if (tag == NotificationTags.SHORTCUT_NOT_APPLICABLE_AT_THIS_TIME) {
-        openUrl("https://jasonsavard.com/wiki/Keyboard_shortcuts");
     } else if (tag == NotificationTags.UPDATE_BROWSER) {
         openUpdateBrowserLink();
-    } else if (tag == NotificationTags.UNSTABLE_BROWSER_CHANNEL) {
-        openUnstableWarningPage("notif");
     }
 });
 
@@ -797,8 +764,6 @@ async function generateNotificationButton(buttons, buttonsWithValues, value, ema
             button = initButtonObj(getMessage("reply"), "reply.png");
 		} else if (value == "replyInPopup") {
             button = initButtonObj(getMessage("reply"), "reply.png");
-		} else if (value == "reducedDonationAd") {
-            button = initButtonObj(getMessage("extraFeatures") + " [" + getMessage("dismiss") + "]", "open.png");
 		} else if (value == "markDone") {
             button = initButtonObj(maybeAppendAllMsg(getMessage("markDone"), emails), "checkmark.png");
 		} else if (value == "dismiss") {
@@ -967,7 +932,7 @@ function showWebNotification(title, params = {}) {
                 silent: params.silent
             });
             webNotification.onclick = function() {
-                params.newNotificationOnClick(params);
+                params.newNotificationOnClick?.(params);
                 if (webNotification) {
                     webNotification.close();
                 }
@@ -1151,12 +1116,7 @@ async function showNotification(params = {}) {
                     if (globalThis.otpCode) {
                         buttonValue = await storage.get("notificationButton1");
                     } else {
-                        if (await shouldShowReducedDonationMsg()) {
-                            buttonValue = "reducedDonationAd";
-                        } else {
-                            buttonValue = await storage.get("notificationButton2");
-                        }				
-    
+						buttonValue = await storage.get("notificationButton2");
                     }
 
                     await generateNotificationButton(buttons, buttonsWithValues, buttonValue, params.emails);
@@ -1193,7 +1153,7 @@ async function showNotification(params = {}) {
 
                             // Window Chrome notifications can display 2 bold + 3 regular lines
                             // Mac only 1 bold + 2 regular lines
-                            // v2 seems new notifs in Windows can't display more lines https://jasonsavard.com/forum/discussion/comment/22748#Comment_22748
+                            // v2 seems new notifs in Windows can't display more lines
                             let manyLinesNotifs = false; //!DetectClient.isMac() && !DetectClient.isChromeOS();
                             let usingTitle = false;
 
@@ -1491,7 +1451,7 @@ async function createNotification(params) { // expected args: options, buttonsWi
     if (DetectClient.isFirefox()) {
         params.options.priority = 2;
     } else {
-        // v2 changed !DetectClient.isMac() to DetectClient.isWindows() because linux notification was not disappearing: https://jasonsavard.com/forum/discussion/comment/33851#Comment_33851
+        // v2 changed !DetectClient.isMac() to DetectClient.isWindows() because linux notification was not disappearing
         // if never and disble requireInteraction and chrome "show notifications in action center" then they will automatically go into action center after ~5 seconds
         // requireInteraction will awake computer if screen is off
         if (DetectClient.isWindows() && (!await storage.get("moveIntoActionCenter") && await storage.get("notificationWakesUpScreenTemporarily"))) {
@@ -1503,7 +1463,7 @@ async function createNotification(params) { // expected args: options, buttonsWi
     const showNotificationDuration = await storage.get("showNotificationDuration");
     
     if (showNotificationDuration == "infinite") {
-        if (!DetectClient.isMac() && !await storage.get("moveIntoActionCenter")) { // refer to https://jasonsavard.com/forum/discussion/comment/34928#Comment_34928
+        if (!DetectClient.isMac() && !await storage.get("moveIntoActionCenter")) {
             params.options.requireInteraction = true;
         }
     } else {
@@ -1689,12 +1649,8 @@ function restartCheckEmailTimer(immediately) {
 
 function shortcutNotApplicableAtThisTime(title) {
     showWebNotification(title, {
-        body: "Click here to remove this shortcut.",
         icon: Icons.NotificationLogo,
-        tag: NotificationTags.SHORTCUT_NOT_APPLICABLE_AT_THIS_TIME,
-        newNotificationOnClick: async () => {
-            openUrl("https://jasonsavard.com/wiki/Keyboard_shortcuts");
-        }
+        tag: NotificationTags.SHORTCUT_NOT_APPLICABLE_AT_THIS_TIME
     });
 }
 
@@ -1806,10 +1762,6 @@ async function performButtonAction(params) {
 		clearRichNotification(params.notificationId);
 	} else if (params.notificationButtonValue == "dismiss") {
 		clearRichNotification(params.notificationId);
-	} else if (params.notificationButtonValue == "reducedDonationAd") {
-		await storage.enable("reducedDonationAdClicked");
-		openUrl("contribute.html?ref=reducedDonationFromNotif");
-		clearRichNotification(params.notificationId);
     } else if (params.notificationButtonValue == "otp-code") {
         const width = 180;
         const height = 180;
@@ -1880,25 +1832,6 @@ function createContextMenu(id, text, params = {}) {
 }
 
 async function initWebRequest() {
-    chrome.webRequest.onCompleted.addListener(
-        async function(details) {
-            if (details.url?.includes("/data")) { // only had to intercept this url  https://mail.google.com/mail/u/0/data ...
-                await storage.init("webrequest");
-                if (await storage.get("voiceInput")) {
-                    console.log("oncomplete webrequest:", details);
-                    
-                    // added timeout because in compose popup window it seems the inserts were not working
-                    await sleep(200);
-                    insertSpeechRecognition(details.tabId);
-                }
-            }
-        },
-        {
-            types:	["sub_frame"],
-            urls:	["https://mail.google.com/mail/u/*"]
-        }
-    );
-
     const headerOptions = ["requestHeaders"]
     if (!DetectClient.isFirefox()) {
         headerOptions.push("extraHeaders");
@@ -2241,12 +2174,6 @@ chrome.runtime.onMessage.addListener(/* DONT USE ASYNC HERE because of return tr
             } else if (message.command == "openTabInBackground") {
                 await chrome.tabs.create({ url: message.url, active: false });
                 sendResponse();
-            } else if (message.command == "getVoiceInputSettings") {
-                await storage.init("voiceinput");
-                sendResponse({
-                    voiceInputSuggestions: await storage.get("voiceInputSuggestions"),
-                    voiceInputDialect: await storage.get("voiceInputDialect")
-                });
             } else if (message.command == "chromeTTS") {
                 if (message.stop) {
                     globalThis?.ChromeTTS?.stop?.(); // if you diable and renable extenion seems ChromeTTS is not found
@@ -2307,7 +2234,7 @@ chrome.runtime.onMessage.addListener(/* DONT USE ASYNC HERE because of return tr
                     mail.account = getAccountById(message.params.mail.account.id);
                 }
 
-                // patch to fetch correct "from" email when user user as sendAs, cause messages are sometimes only fetched from the preview window, so I must put it to the back end so i can generate the reply object. ref: https://jasonsavard.com/forum/d/8244-replies-in-the-popup-are-not-being-sent-from-the-address-in-the-original-e-mail-being-replied-to/9
+                // Preview may have fetched the messages without serializing the sender's reply address.
                 const messages = message.params.actionParams?.messages;
                 if (message.params.action == "postReply" && !mail.messages?.length && messages) {
                     console.log("patch to to retrieve correct sendAs");
@@ -2349,13 +2276,11 @@ chrome.runtime.onMessage.addListener(/* DONT USE ASYNC HERE because of return tr
                 }
                 
                 await account.getEmails();
-                let syncSignInIdError;
                 try {
                     await account.syncSignInId();
                 } catch (error) {
                     console.warn("Sign in order error", error);
                     account.setAccountId(newAccount ? accounts.length : accounts.indexOf(account));
-                    syncSignInIdError = error;
                 }
                 if (newAccount) {
                     accounts.push(account);
@@ -2373,7 +2298,7 @@ chrome.runtime.onMessage.addListener(/* DONT USE ASYNC HERE because of return tr
                     }
                     restartCheckEmailTimer(true);
                 }
-                sendResponse({syncSignInIdError: syncSignInIdError});
+                sendResponse();
             } else if (message.command == "markAllAsX") {
                 await initMisc();
 
@@ -2471,12 +2396,9 @@ async function init(source) {
 	try {
         if (!DetectClient.isFirefox() && !chrome.runtime.getContexts) {
             showWebNotification("You must update your browser", {
-                body: "To continue using Checker Plus you must update your browser. Click for more info.",
+                body: "To continue using Checker Plus, update your browser.",
                 icon: Icons.NotificationLogo,
-                tag: NotificationTags.UNSTABLE_BROWSER_CHANNEL,
-                newNotificationOnClick: async () => {
-                    openUnstableWarningPage("no-contexts-api-notif");
-                }
+                tag: NotificationTags.UNSTABLE_BROWSER_CHANNEL
             });
         } else {
             chrome.storage.local.get(["detectedChromeVersion"]).then(async result => {
@@ -2495,12 +2417,9 @@ async function init(source) {
                         });
                     } else if (result?.channel != "stable" && result?.channel != "extended") {
                         showWebNotification("You are not using the stable channel of Chrome", {
-                            body: "Click for more info. Bugs might occur, but all issues will be ignored unless you update to stable channel of Chrome.",
+                            body: "Update to the stable channel of Chrome.",
                             icon: Icons.NotificationLogo,
-                            tag: NotificationTags.UNSTABLE_BROWSER_CHANNEL,
-                            newNotificationOnClick: async () => {
-                                openUnstableWarningPage("notif");
-                            }
+                            tag: NotificationTags.UNSTABLE_BROWSER_CHANNEL
                         });
                     }
                 }
@@ -2513,7 +2432,6 @@ async function init(source) {
 	}
 
 	if (!chrome.runtime.onMessage || !globalThis.Promise) {
-		openUrl("https://jasonsavard.com/wiki/Old_Chrome_version");
 		return;
     }
 
@@ -2524,7 +2442,11 @@ async function init(source) {
     chrome.action.setTitle({ title: getMessage("loadingSettings") + "..." });
     
 	storagePromise.then(async () => {
-        setUninstallUrl();
+        try {
+            await chrome.runtime.setUninstallURL?.("");
+        } catch (error) {
+            console.warn("Could not clear the uninstall URL", error);
+        }
 
         detectSleepMode.init();
 
@@ -2554,39 +2476,6 @@ async function init(source) {
         await storage.set("unreadCount", 0);
         await initMisc({skipStorageInit: true});
 
-        // begin small Sep 2024
-        const rawSoundFile = await storage.getRaw("notificationSound");
-        if (rawSoundFile?.includes(".ogg")) {
-            await storage.set("notificationSound", rawSoundFile.replace(".ogg", ".mp3"));
-        }
-
-        let found = false;
-        const emailSettings = deepClone(await storage.get("emailSettings"));
-        
-        if (emailSettings) {	
-            try {
-                for (const email in emailSettings) {
-                    for (const label in emailSettings[email]?.sounds) {
-                        const soundFile = emailSettings[email].sounds[label];
-                        if (soundFile?.includes(".ogg")) {
-                            found = true;
-                            emailSettings[email].sounds[label] = soundFile.replace(".ogg", ".mp3");
-                        }
-                    }
-                }								
-            } catch (e) {
-                console.error("error converting sounds to mp3", e);
-            }
-        }
-        
-        if (found) {
-            console.log("converting");
-            await storage.set("emailSettings", emailSettings);
-        }
-
-        // end small legacy
-        
-
         buttonIcon.setIcon({signedOut: true});
         
         initContextMenus();
@@ -2604,8 +2493,6 @@ async function init(source) {
         chrome.alarms.create(Alarms.EVERY_MINUTE,           { periodInMinutes: 1 });
         chrome.alarms.create(Alarms.EVERY_DAY,              { periodInMinutes: 60 * 24 });
         chrome.alarms.create(Alarms.UPDATE_CONTACTS,        { periodInMinutes: 60 * 4 }); // 4 hours (used to be every 24 hours)
-        chrome.alarms.clear(Alarms.UPDATE_SKINS);
-        chrome.alarms.create(Alarms.UPDATE_UNINSTALL_URL,   { periodInMinutes: 60 * 24 * 1, delayInMinutes: generateRandomAlarmDelay() }); // 1 day
         chrome.alarms.create(Alarms.SYNC_SIGN_IN_ORDER,     { periodInMinutes: 60 * 24 * 5, delayInMinutes: generateRandomAlarmDelay() }); // 5 days
         chrome.alarms.create(Alarms.SYNC_FETCH_SEND_AS,     { periodInMinutes: 60 * 24 * 5, delayInMinutes: generateRandomAlarmDelay() }); // 5 days
         chrome.alarms.create(Alarms.CLEAR_SUBJECTS_SPOKEN,  { periodInMinutes: 60 * 24 * 30, delayInMinutes: generateRandomAlarmDelay() }); // 30 days
@@ -2802,13 +2689,6 @@ async function pollAccounts(params = {}) {
             if (accountsSummary.allSignedOut) {
                 setSignedOut({title:accountsSummary.firstNiceError, source: "polling-accounts"});
             } else {
-                if (!await storage.get("paymentInfo")) {
-                    try {
-                        await verifyPayment(accounts);
-                    } catch (error) {
-                        console.warn("ignore verifyPayment error", error);
-                    }
-                }
                 params.pollingAccountsSource = true;
                 await mailUpdate(params);
             }
@@ -3038,12 +2918,6 @@ async function mailUpdate(params = {}) {
     await storage.set("unreadCount", totalUnread);
 	initPopup();
 	
-	// update the uninstall url caused we detected an email
-	const firstEmail = getFirstEmail(accounts);
-	if (await storage.get("_uninstallEmail") != firstEmail) {
-		setUninstallUrl(firstEmail);
-    }
-    
     await serializeAccounts(accounts, {source: params.pollingAccountsSource ? "polling-accounts" : "mailUpdate"});
 
     /*
@@ -3105,52 +2979,31 @@ async function setSignedOut(params = {}) {
 async function getNotificationSoundSource(source, accountWithNewestMail) {
     await storage.init();
 
-    if (await storage.get("notificationSound")) {
-        const dndState = await isDND({soundRelated: true, account: accountWithNewestMail});
-        if (dndState || source == "") {
-            return null;
-        } else {
-            return source;
-        }
+    if (!NOTIFICATION_SOUND_CHOICES.has(source) || !NOTIFICATION_SOUND_CHOICES.has(await storage.get("notificationSound"))) {
+        return null;
     }
+
+    const dndState = await isDND({soundRelated: true, account: accountWithNewestMail});
+    return dndState ? null : source;
 }
 
 async function playNotificationSound(source) {
+    if (!NOTIFICATION_SOUND_CHOICES.has(source) || source == SYSTEM_DEFAULT_SOUND) {
+        return;
+    }
+
     await storage.init();
 
     try {
-        if (source && source != SYSTEM_DEFAULT_SOUND) {
-            globalThis.changedSrc = lastNotificationAudioSource != source;
-            lastNotificationAudioSource = source;
+        const changedSrc = lastNotificationAudioSource != source;
+        lastNotificationAudioSource = source;
+        const audioSrc = DetectClient.isLinux() || changedSrc ? SOUNDS_FOLDER + source : undefined;
 
-            let audioSrc;
-
-            // patch for ogg might be crashing extension
-            // patch linux refer to mykhi@mykhi.org
-            if (DetectClient.isLinux() || changedSrc) {
-                if (source.indexOf("custom_") == 0) {
-                    const sounds = await storage.get("customSounds");
-                    if (sounds) {
-                        // custom file selectd
-                        sounds.some(sound => {
-                            if (source.replace("custom_", "") == sound.name) {
-                                console.log("loadin audio src")
-                                audioSrc = sound.data;
-                                return true;
-                            }
-                        });
-                    }					
-                } else {
-                    audioSrc = SOUNDS_FOLDER + source;
-                }
-            }
-
-            await sendToOffscreenDoc("play-sound", {
-                changedSrc: changedSrc,
-                src: audioSrc,
-                volume: await storage.get("notificationSoundVolume") / 100
-            });
-        }
+        await sendToOffscreenDoc("play-sound", {
+            changedSrc,
+            src: audioSrc,
+            volume: await storage.get("notificationSoundVolume") / 100
+        });
     } catch (error) {
         console.error("play error", error);
     }

@@ -63,7 +63,6 @@ function addressparser(str) {
     });
 
 	parsedAddresses.forEach(function(parsedAddress) {
-		// jason patch: let's use .email instead of .address
 		parsedAddress.email = parsedAddress.address;
 		delete parsedAddress.address;
 

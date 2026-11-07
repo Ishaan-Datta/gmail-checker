@@ -303,7 +303,6 @@
                     <li value="dnd"><a href="#" msg="doNotDisturb">Do Not Disturb</a></li>
                     <li value="general"><a href="#" msg="general">General</a></li>
                     <li value="keys"><a href="#" msg="keys">Keys</a></li>
-                    <!--li value="voiceInput"><a href="#" msg="voiceInput">Voice Input</a></li-->
                     <li value="admin"><a href="#" msg="admin">Admin</a></li>
                 </ul>
             </nav>
@@ -1054,20 +1053,6 @@
             </div>
         </template>
         
-        <template id="voiceInputPageTemplate">
-            <div id="voiceInputPage" class="page" value="voiceInput">
-                <div>
-                    <span msg="voiceInput">Voice Input</span> 1.0 <b>BETA</b>
-                </div>
-                <label chromium-only><input type="checkbox" id="voiceInput"> <span msg="voiceInput"></span></label><j-tooltip for="voiceInput"><span msg="enableVoiceInputToolTip"></span></j-tooltip>
-                <div id="voiceInputOptions" class="hide">
-                    <label><input type="checkbox" id="voiceInputSuggestions" indexdb-storage="voiceInputSuggestions"> <span msg="voiceInputSuggestions"></span></label>
-                    <br>
-                    <select id="voiceInputLanguage"></select>&nbsp;&nbsp; <select id="voiceInputDialect"></select>
-                </div>
-            </div>
-        </template>
-
         <template id="adminPageTemplate">
             <div id="adminPage" class="page" value="admin">
                 <div class="layout horizontal col-gap">
@@ -1085,7 +1070,6 @@
                 </div>
 
                 <div class="layout vertical" style="gap: 10px">
-                    <j-button id="deleteAllCustomSounds" class="filled" icon="queue-music" msg="deleteCustomSounds"></j-button>
                     <j-button id="resetTranslationSettings" class="filled" icon="translate" msg="resetTranslationSettings"></j-button>
                     <j-button id="revokeAllAccess" class="filled" icon="remove-circle-outline" msg="revokeAccess"></j-button>
                     <j-button id="resetSettings" class="filled" icon="settings"><span>Reset Settings to Defaults</span></j-button>
@@ -1133,7 +1117,6 @@
         </ol>
     </template>
     
-    <input id="notificationSoundInputButton" type="file" accept="audio/*" hidden/>
 
   	<template id="soundsDropDown">
         <label>
@@ -1216,15 +1199,6 @@
         </div>
 	</template>
 
-	<template id="recordSoundDialogTemplate">
-        <div class="recordSoundWrapper layout vertical center-center" style="gap: 10px;padding:20px">
-            <j-button id="recordSoundButton" icon="mic" class="filled"></j-button>
-            <div class="audioWrapper" style="margin-top:30px">
-                <audio controls><source/>Your browser does not support the audio element.</audio>
-            </div>
-            <j-input id="recordedSoundTitle" name="recordedSoundTitle" type="text" label="Title" value="my sound" required></j-input>
-        </div>
-	</template>
 </body>
 
 </html>

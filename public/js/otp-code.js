@@ -1,4 +1,3 @@
-// Copyright Jason Savard
 "use strict";
 
 function closeWindow() {

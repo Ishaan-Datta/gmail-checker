@@ -1,4 +1,3 @@
-// Copyright Jason Savard
 "use strict";
 
 var MAX_EMAILS_IN_ATOM_FEED = 20;
@@ -13,13 +12,31 @@ var MAX_EMAILS_HISTORIES = 100;
 var MAX_HISTORY_NEXT = 5;
 var MAX_EMAILS_TO_INSTANTLY_ACTION = 10;
 var MAX_EMAILS_TO_ACTION = 10;
-var TEST_REDUCED_DONATION = false;
-var TEST_SHOW_EXTRA_FEATURE = false;
 var ITEM_ID = "gmail";
-var testGmailQuestion = false;
 var SOUNDS_FOLDER = "/sounds/";
 
 const SYSTEM_DEFAULT_SOUND = "system-default";
+// Match the notification sound options in options.html.
+const NOTIFICATION_SOUND_CHOICES = new Set([
+    SYSTEM_DEFAULT_SOUND,
+    "bug.mp3",
+    "cash.mp3",
+    "chime.mp3",
+    "ding.mp3",
+    "electronicdrops.mp3",
+    "fallingbeep.mp3",
+    "ios.mp3",
+    "kiss.mp3",
+    "ohno.mp3",
+    "pianohappy.mp3",
+    "scary.mp3",
+    "tech.mp3",
+    "Typewriter Bell.mp3",
+    "ultranova.mp3",
+    "whoppii.mp3",
+    "yeahaha.mp3",
+    "youvegotmail.mp3"
+]);
 
 /* MUST be synced with input value='???' in options.html */
 const BrowserButtonAction = {
@@ -62,15 +79,6 @@ const BadgeColor = {
     EMOJI: [100, 100, 100, 255],
     GRAY: [150, 150, 150, 255],
     WHITE: "white",
-}
-
-const SkinIds = {
-    BUTTONS_ALWAYS_SHOW: 29,
-    THEME_DARK_INVERTED: 4,
-    THEME_DARCULA: 117,
-    THEME_MIDNIGHT: 122,
-    EFFECT_REVEAL_IMAGE: 120,
-    HEADER_SMALL: 6,
 }
 
 const NotificationTags = {
@@ -321,27 +329,14 @@ var MAIL_DOMAIN_AND_PATH = MAIL_DOMAIN + MAIL_PATH;
 
 var Urls = {};
 Urls.SignOut = `https://accounts.google.com/Logout?continue=${encodeURIComponent(MAIL_DOMAIN)}&service=mail`; //"https://mail.google.com/mail/logout";
-Urls.NotificationError = "https://jasonsavard.com/forum/t/checker-plus-for-gmail?ref=errorNotification";
-Urls.ExtensionConflict = "https://jasonsavard.com/wiki/Extension_Conflict";
-Urls.CorruptProfile = "https://jasonsavard.com/wiki/Corrupt_browser_profile";
 Urls.OauthToken = "https://extensions-auth.uc.r.appspot.com/oauthToken";
 Urls.LinkEmailToRegistration = "https://fcm-450788627700.us-central1.run.app/ajax";
 
 var VOICE_MESSAGE_FILENAME_PREFIX = "voice-message";
-var VIDEO_MESSAGE_FILENAME_PREFIX = "video-message";
 
 var MAIL_ADDRESS_UNKNOWN = "unknown";
 
 var GCM_SENDER_ID = "450788627700";
-
-var UserNoticeSchedule = {};
-UserNoticeSchedule.DAYS_BEFORE_SHOWING_EXTRA_FEATURE = 3;
-UserNoticeSchedule.DURATION_FOR_SHOWING_EXTRA_FEATURE = 2;
-UserNoticeSchedule.DAYS_BEFORE_ELIGIBLE_FOR_REDUCED_DONATION = 14;
-UserNoticeSchedule.DAYS_BEFORE_ELIGIBLE_FOR_REDUCED_DONATION_AGAIN = 60; // 2 months
-UserNoticeSchedule.DURATION_FOR_SHOWING_REDUCED_DONATION = 7;
-UserNoticeSchedule.DAYS_BEFORE_SHOWING_FOLLOW_ME = 9999;
-UserNoticeSchedule.DURATION_FOR_SHOWING_FOLLOW_ME = 3;
 
 // jsonp backup way...
 const CONTACTS_API_URL_PARAMS = "?v=3.0";
@@ -359,7 +354,7 @@ var DEFAULT_SETTINGS = {
   "autoCollapseConversations": true,
   "progressivelyLoadEmails": true,
   "notificationSound": "chime.mp3",
-  "desktopNotification": "rich",
+  "desktopNotification": "",
   "notificationVoice": "",
   "showNotificationDuration": 5,
   "notificationClickAnywhere": "open",
@@ -382,13 +377,13 @@ var DEFAULT_SETTINGS = {
   "gmailPopupBrowserButtonActionIfNoEmail": BrowserButtonAction.GMAIL_INBOX,
   "gmailSidePanelBrowserButtonActionIfNoEmail": BrowserButtonAction.GMAIL_INBOX_SIDE_PANEL,
   "hide_count": false,
-  "previewing_marks_as_read": true,
+  "previewing_marks_as_read": false,
   "openComposeReplyAction": "popupWindow",
   "popupLeft": "100",
   "popupTop": "100",
   "popupWidth": "800",
   "popupHeight": "680",
-  "archive_read": true,
+  "archive_read": false,
   "showStar": true,
   "showArchive": true,
   "showSpam": true,
@@ -399,7 +394,7 @@ var DEFAULT_SETTINGS = {
   "showMarkAsRead": true,
   "showMarkAllAsRead": true,
   "showMarkAsUnread": true,
-  "replyingMarksAsRead": true,
+  "replyingMarksAsRead": false,
   "deletingMarksAsRead": false,
   "showAddToCalendar": true,
   "showAddToTasks": true,
@@ -410,9 +405,6 @@ var DEFAULT_SETTINGS = {
         const options = region.resolvedOptions();
         return !options.hour12;
   }(),
-  "voiceInput": false,
-  "voiceInputDialect": getPreferredLanguage(),
-  "voiceInputSuggestions": true,
   "emailPreview": true,
   "alwaysDisplayExternalContent": true,
   "showActionButtonsOnHover": true,      
@@ -432,9 +424,6 @@ var DEFAULT_SETTINGS = {
   "showContextMenuItem": true,
   "enableSwiping": true,
   "displayDensity": "cozy",
-  "skins": [],
-  "customSkin": {id:"customSkin"},
-  "skinsEnabled": true,
   "showButtonTooltip": true,
   "maxUnauthorizedAccount": 3,
   "displayAccountReceivingEmail": true,
@@ -454,7 +443,6 @@ var DEFAULT_SETTINGS = {
   "_enablePushNotificationsRetries": {},
   "_watchRetries": {},
   "_lastAccountEmailPreviewDates": {},
-  "popup-bg-color": "var(--inbox-section-bg-color)",
   "recycleNotification": true,
   "_lastRepeatNotificationTime": new Date(1),
   "notificationWakesUpScreenTemporarily": true,
@@ -466,6 +454,7 @@ var DEFAULT_SETTINGS = {
 const DO_NOT_EXPORT = [
     "donationClicked",
     "paymentInfo",
+    "customSounds",
     "_minimumPayment",
     "tokenResponsesEmails",
     "tokenResponsesContacts",
@@ -485,12 +474,10 @@ const Alarms = {
     EVERY_DAY:                      "everyDay",
     CHECK_EMAILS:                   "checkEmails",
     UPDATE_CONTACTS:                "updateContacts",
-    UPDATE_SKINS:                   "updateSkins",
     SYNC_SIGN_IN_ORDER:             "syncSignInOrder",
     SYNC_FETCH_SEND_AS:             "syncFetchSendAs",
     EXTENSION_UPDATED_SYNC:         "extensionUpdatedSync",
     SYNC_DATA:                      "syncData",
-    UPDATE_UNINSTALL_URL:           "updateUninstallUrl",
     CLEAR_SUBJECTS_SPOKEN:          "clearSubjectsSpoken",
     ENABLE_PUSH_NOTIFICATIONS_EMAIL_ALARM_PREFIX: "enablePushNotifications_",
     WATCH_EMAIL_ALARM_PREFIX: "watchEmail_",
@@ -1129,9 +1116,7 @@ async function getContact(params) {
 function getPresetPhotoUrl(mail) {
 	let url;
 	if (mail?.authorMail) {
-		if (mail.authorMail.includes("@jasonsavard.com")) { // from forum etc.
-			url = "/images/jason.png";
-		} else if (mail.authorMail.includes("@twitter.com")) {
+		if (mail.authorMail.includes("@twitter.com")) {
 			url = "/images/logos/twitter.png";
 		} else if (mail.authorMail.includes("facebook.com") || mail.authorMail.includes("facebookmail.com")) {
 			url = "/images/logos/facebook.png";
@@ -1506,135 +1491,6 @@ async function ensureUserHasUnreadEmails() {
     return {hasUnreadEmails: await storage.get("unreadCount")};
 }
 
-async function insertSpeechRecognition(tabId) {
-    console.warn("temporarily disabled");
-    return;
-
-    try {
-        await chrome.scripting.insertCSS({
-            target: { tabId: tabId },
-            files: ["/css/speechRecognition.css"]
-        });
-        await chrome.scripting.executeScript({
-            target: { tabId: tabId },
-            files: ["/js/speechRecognition.js"],
-        })
-    } catch (error) {
-        console.warn(error);
-    }
-}
-
-async function daysElapsedSinceFirstInstalled() {
-    const installDate = await getInstallDate();
-    return Math.abs(Math.round(installDate.diffInDays()));
-}
-
-var IGNORE_DATES = false;
-
-async function isEligibleForReducedDonation(mightBeShown) {
-	if (TEST_REDUCED_DONATION) {
-		return true;
-	}
-	
-    if (!await storage.get("donationClicked")) {
-        if (IGNORE_DATES || await daysElapsedSinceFirstInstalled() >= UserNoticeSchedule.DAYS_BEFORE_ELIGIBLE_FOR_REDUCED_DONATION) { // 14 days
-            
-            // when called from shouldShowReducedDonationMsg then we can assume we are going to show the ad so let's initialize the daysElapsedSinceEligible
-            if (mightBeShown) {
-                // stamp this is as first time eligibility shown
-                var daysElapsedSinceEligible = await storage.get("daysElapsedSinceEligible");
-                if (!daysElapsedSinceEligible) {
-                    await storage.setDate("daysElapsedSinceEligible");
-                }
-            }
-            
-            return true;
-        } else {
-            return false;
-        }
-	}
-}
-
-// only display eligible special for 1 week after initially being eligiable (but continue the special)
-async function isEligibleForReducedDonationAdExpired(mightBeShown) {
-
-	if (TEST_REDUCED_DONATION) {
-		return false;
-	}
-	
-	if (await storage.get("reducedDonationAdClicked")) {
-		return true;
-	} else {
-		var daysElapsedSinceEligible = await storage.get("daysElapsedSinceEligible");
-		if (daysElapsedSinceEligible) {
-			daysElapsedSinceEligible = new Date(daysElapsedSinceEligible);
-			if (IGNORE_DATES || Math.abs(daysElapsedSinceEligible.diffInDays()) <= UserNoticeSchedule.DURATION_FOR_SHOWING_REDUCED_DONATION) {
-				return false;
-            } else if (Math.abs(daysElapsedSinceEligible.diffInDays()) >= UserNoticeSchedule.DAYS_BEFORE_ELIGIBLE_FOR_REDUCED_DONATION_AGAIN) {
-                let daysElapsedSinceReducedDonationAgain = await storage.get("daysElapsedSinceReducedDonationAgain");
-                if (daysElapsedSinceReducedDonationAgain) {
-                    if (Math.abs(daysElapsedSinceReducedDonationAgain.diffInDays()) <= UserNoticeSchedule.DURATION_FOR_SHOWING_REDUCED_DONATION) {
-                        return false;
-                    } else {
-                        return true;
-                    }
-                } else {
-                    await storage.setDate("daysElapsedSinceReducedDonationAgain");
-                    return false;
-                }
-			} else {
-				return true;
-			}
-		}
-		return false;
-	}
-}
-
-async function shouldShowExtraFeature() {
-	
-	if (TEST_SHOW_EXTRA_FEATURE) {
-		return true;
-	}
-    
-    if (!await storage.get("donationClicked")) {
-        const skins = await storage.get("skins");
-        if (skins && skins.length) {
-            return false;
-        } else {
-            if (await daysElapsedSinceFirstInstalled() >= UserNoticeSchedule.DAYS_BEFORE_SHOWING_EXTRA_FEATURE) {
-                let daysElapsedSinceFirstShownExtraFeature = await storage.get("daysElapsedSinceFirstShownExtraFeature");
-                if (daysElapsedSinceFirstShownExtraFeature) {
-                    if (daysElapsedSinceFirstShownExtraFeature.diffInDays() <= -UserNoticeSchedule.DURATION_FOR_SHOWING_EXTRA_FEATURE) {
-                        return false;
-                    } else {
-                        return true;
-                    }
-                } else {
-                    await storage.setDate("daysElapsedSinceFirstShownExtraFeature");
-                    return true;
-                }
-            } else {
-                return false;
-            }
-        }    
-    }
-}
-
-async function shouldShowReducedDonationMsg(ignoreExpired) {
-	if (await isEligibleForReducedDonation(true)) {
-		if (ignoreExpired) {
-			return true;
-		} else {
-			return !await isEligibleForReducedDonationAdExpired();
-		}
-	}
-}
-
-async function verifyPayment(accounts) {
-    const emails = accounts.map(account => account.getEmail());
-	return Controller.verifyPayment(ITEM_ID, emails);
-}
-
 function hasUTFChars(str) {
     var rforeign = /[^\u0000-\u007f]/;
     return !!rforeign.test(str);
@@ -1686,7 +1542,7 @@ function convertAddress(address, doNotEncode) {
         return email;
     } else if (name) {
     	name = name.trim();
-    	// if name contains a comma ie. Savard, Jason    AND it is not already quoted then let's wrap quotes around it or else we get invalid to header
+    	// if name contains a comma AND it is not already quoted then let's wrap quotes around it or else we get invalid to header
     	if (name.indexOf("\"") != 0 && name.includes(",")) {
     		name = "\"" + name + "\"";
     	}
@@ -1736,9 +1592,7 @@ async function generateNotificationDisplayName(mail) {
 	var fromName = mail.authorName;
 	if (await storage.get("notificationDisplayName") == "firstNameOnly") {		
 		var firstName = fromName.getFirstName();
-		if (firstName.endsWith("'s")) { // ie. Jason's App forum
-			// don't just use (Jason's)
-			// instead use the whole name in this case
+		if (firstName.endsWith("'s")) {
 		} else {
 			fromName = firstName;
 		}
@@ -2087,8 +1941,8 @@ function ButtonIcon() {
 
 	this.generateButtonIconPath = async function(params = {}) {
 		var src;
-
-		if (await storage.get("icon_set") == "custom") {
+		const iconSet = await storage.get("icon_set");
+		if (iconSet == "custom") {
 			if (params.signedOut) {
 				src = await storage.get("customButtonIconSignedOut");
 				if (!src) {
@@ -2103,7 +1957,7 @@ function ButtonIcon() {
 				src = await storage.get("customButtonIconNoUnread");
 			}
 		} else {
-			src = "/images/browserButtons/" + await storage.get("icon_set") + "/";
+			src = "/images/browserButtons/" + iconSet + "/";
 			if (params.signedOut) {
 				src += "not_logged_in";
 			} else if (params.unread) {
@@ -2111,7 +1965,7 @@ function ButtonIcon() {
 			} else {
 				src += "no_new";
 			}
-			if (params.retina) {
+			if (params.retina && iconSet == "default") {
 				src += "_retina";
 			}
 			src += ".png";
@@ -2359,7 +2213,6 @@ function getURLOrRedirectURL($node) {
     }
 
 	// remove google redirection
-	// ex. "http://www.google.com/url?q=http%3A%2F%2Fjasonsavard.com%2Fwiki"
 	if (url) {
 		if (/^https?:\/\/www\.google\.com\/url\\?q=(.*)/.test(url)) {
 			// only pull the q param because google redirect adds other params
@@ -2454,7 +2307,7 @@ async function interceptClicks($node) {
     addEventListeners($node, "auxclick", function (event) {
         console.log("auxclick", event);
 		if (event.button == 1) {
-			// firefox patch refer to https://jasonsavard.com/forum/discussion/4077/ff-quantum-middle-click-email-link-issue
+			// Firefox handles middle clicks natively.
 			if (!DetectClient.isFirefox()) {
 				const url = getURLOrRedirectURL(event.target);
 				chrome.tabs.create({ url: url, active: false });
@@ -2560,10 +2413,9 @@ async function requestPermission(params = {}) {
         if (authPageLoadFailed) {
             await niceAlert("Authorization page could not be loaded. This can happen if access is blocked by your organization or security policy.");
         } else if (error.cause == ErrorCause.ACCESS_DENIED) {
-            await openUrl("https://jasonsavard.com/wiki/Granting_access?ref=permissionDenied&ext=gmail")
+            await niceAlert("Gmail access was denied. Add the account again to grant access.");
         } else if (error.jError == JError.NETWORK_ERROR) {
-            await niceAlert("Network problem, click ok for more info");
-            await openUrl("https://jasonsavard.com/wiki/Network_problem?ref=gmail");
+            await niceAlert(getMessage("networkProblem"));
         } else {
             throw error;
         }
@@ -2636,14 +2488,6 @@ function openPermissionsDialog(params = {}) {
             }
         });
 
-        buttons.push({
-            icon: "help",
-            style: "align-self: center",
-            onClick: (dialog) => {
-                openUrl("https://jasonsavard.com/wiki/Granting_access?ref=gmailChecker");
-            }
-        });
-
         let message = params.secondAttempt ? "Problem with sign in. Try the Sign in with Google instead." : "";
 
         openDialog(message, {
@@ -2662,19 +2506,8 @@ async function syncSignInOrderForAllAccounts() {
     await serializeAccounts(accounts, {source: "syncSignInOrderForAllAccounts"});
 }
 
-function requiresCalendarExtension(source) {
-    openDialog("This function requires my other extension Checker Plus for Google Calendar",{
-        title: "Extension required",
-        cancel: true,
-        buttons: [{
-            label: "Get extension",
-            icon: "open-in-new",
-            primary: true,
-            onClick: function() {
-                openUrl("https://jasonsavard.com/Checker-Plus-for-Google-Calendar?ref=" + source);
-            }
-        }]
-    });
+function requiresCalendarExtension() {
+    niceAlert("This feature requires Checker Plus for Google Calendar.");
 }
 
 async function initOauthAPIs() {
@@ -2911,7 +2744,6 @@ async function retrieveAccounts(storageKey = "accounts") {
     let accounts;
     
     // fix for: trans abort: DataError: Failed to read large IndexedDB value
-    // ref: https://jasonsavard.com/forum/discussion/comment/28673#Comment_28673
     // and maybe in future catch this new error: https://developer.chrome.com/blog/chrome-130-beta?hl=en#improved_error_reporting_in_indexeddb_for_large_value_read_failures
     try {
         accounts = await storage.get(storageKey);
@@ -3006,15 +2838,6 @@ function findMailById(id) {
 		});
 	});
 	return foundMail;
-}
-
-function openChangelog(ref) {
-    const url = new URL("https://jasonsavard.com/wiki/Checker_Plus_for_Gmail_changelog");
-    url.searchParams.set("cUrl", chrome.runtime.getURL("contribute.html"));
-    if (ref) {
-        url.searchParams.set("ref", ref);
-    }
-    openUrl(url.href);
 }
 
 async function isAnAccountCheckingSpam() {
@@ -3131,7 +2954,7 @@ function createCalendarEvent(calendarEvent) {
     }).catch(response => {
         // not installed or disabled
         hideProgress();
-        requiresCalendarExtension("dateTimeParsing");
+        requiresCalendarExtension();
     });
 }
 
@@ -3387,7 +3210,7 @@ async function parseICSAttachment(data, messageBodyNode, mail) {
             show("#calendar-add-button");
 
             onClickReplace("#calendar-add-button", event => {
-                requiresCalendarExtension("addToGoogleCalendarFromICS");
+                requiresCalendarExtension();
     
                 event.preventDefault();
                 event.stopPropagation();

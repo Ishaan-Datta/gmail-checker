@@ -1,4 +1,3 @@
-// Copyright Jason Savard
 "use strict";
 
 class Mail {
@@ -242,7 +241,7 @@ class Mail {
             let quotedContent;
             console.log("generatereplyobj:", that.title, that);
             let lastMessage = that.messages.last();
-            if (lastMessage) { // added the check for that.messages because of this bug when using manual add https://jasonsavard.com/forum/discussion/4476/uncaught-typeerror-cannot-read-property-alreadyrepliedto-of-undefined-js-mailaccount-js-3988
+            if (lastMessage) { // added the check for that.messages because of this bug when using manual add
                 // user might be doing a 2nd immediate reply so use the previous/original message to build the reply
                 if (lastMessage.alreadyRepliedTo && that.messages.length >= 2) {
                     lastMessage = that.messages[that.messages.length - 2];
@@ -579,7 +578,7 @@ class Mail {
         this.getOTPCode = async function () {
             try {
                 const subject = that.title;
-                const emailContent = await that.getLastMessageText({htmlToText:true}); // v1 doNotPreprocessToTextContent:true but it was not pulling out code: https://jasonsavard.com/forum/discussion/comment/35834#Comment_35834
+                const emailContent = await that.getLastMessageText({htmlToText:true}); // v1 doNotPreprocessToTextContent:true but it was not pulling out code
     
                 const keywords = [
                     // add english first since emails might be in english, then the translated versions

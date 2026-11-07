@@ -5,110 +5,6 @@ var justInstalled = getUrlValue("action") == "install";
 var playing;
 var donationClickedFlagForPreventDefaults;
 
-var langs =
-[['Afrikaans',       ['af-ZA']],
- ['አማርኛ',           ['am-ET']],
- ['Azərbaycanca',    ['az-AZ']],
- ['বাংলা',            ['bn-BD', 'বাংলাদেশ'],
-                     ['bn-IN', 'ভারত']],
- ['Bahasa Indonesia',['id-ID']],
- ['Bahasa Melayu',   ['ms-MY']],
- ['Català',          ['ca-ES']],
- ['Čeština',         ['cs-CZ']],
- ['Dansk',           ['da-DK']],
- ['Deutsch',         ['de-DE']],
- ['English',         ['en-AU', 'Australia'],
-                     ['en-CA', 'Canada'],
-                     ['en-IN', 'India'],
-                     ['en-KE', 'Kenya'],
-                     ['en-TZ', 'Tanzania'],
-                     ['en-GH', 'Ghana'],
-                     ['en-NZ', 'New Zealand'],
-                     ['en-NG', 'Nigeria'],
-                     ['en-ZA', 'South Africa'],
-                     ['en-PH', 'Philippines'],
-                     ['en-GB', 'United Kingdom'],
-                     ['en-US', 'United States']],
- ['Español',         ['es-AR', 'Argentina'],
-                     ['es-BO', 'Bolivia'],
-                     ['es-CL', 'Chile'],
-                     ['es-CO', 'Colombia'],
-                     ['es-CR', 'Costa Rica'],
-                     ['es-EC', 'Ecuador'],
-                     ['es-SV', 'El Salvador'],
-                     ['es-ES', 'España'],
-                     ['es-US', 'Estados Unidos'],
-                     ['es-GT', 'Guatemala'],
-                     ['es-HN', 'Honduras'],
-                     ['es-MX', 'México'],
-                     ['es-NI', 'Nicaragua'],
-                     ['es-PA', 'Panamá'],
-                     ['es-PY', 'Paraguay'],
-                     ['es-PE', 'Perú'],
-                     ['es-PR', 'Puerto Rico'],
-                     ['es-DO', 'República Dominicana'],
-                     ['es-UY', 'Uruguay'],
-                     ['es-VE', 'Venezuela']],
- ['Euskara',         ['eu-ES']],
- ['Filipino',        ['fil-PH']],
- ['Français',        ['fr-FR']],
- ['Basa Jawa',       ['jv-ID']],
- ['Galego',          ['gl-ES']],
- ['ગુજરાતી',           ['gu-IN']],
- ['עברית',           ['he-IL']],
- ['Hrvatski',        ['hr-HR']],
- ['IsiZulu',         ['zu-ZA']],
- ['Íslenska',        ['is-IS']],
- ['Italiano',        ['it-IT', 'Italia'],
-                     ['it-CH', 'Svizzera']],
- ['ಕನ್ನಡ',             ['kn-IN']],
- ['ភាសាខ្មែរ',          ['km-KH']],
- ['Latviešu',        ['lv-LV']],
- ['Lietuvių',        ['lt-LT']],
- ['മലയാളം',          ['ml-IN']],
- ['मराठी',             ['mr-IN']],
- ['Magyar',          ['hu-HU']],
- ['ລາວ',              ['lo-LA']],
- ['Nederlands',      ['nl-NL']],
- ['नेपाली भाषा',        ['ne-NP']],
- ['Norsk bokmål',    ['nb-NO']],
- ['Polski',          ['pl-PL']],
- ['Português',       ['pt-BR', 'Brasil'],
-                     ['pt-PT', 'Portugal']],
- ['Română',          ['ro-RO']],
- ['සිංහල',          ['si-LK']],
- ['Slovenščina',     ['sl-SI']],
- ['Basa Sunda',      ['su-ID']],
- ['Slovenčina',      ['sk-SK']],
- ['Suomi',           ['fi-FI']],
- ['Svenska',         ['sv-SE']],
- ['Kiswahili',       ['sw-TZ', 'Tanzania'],
-                     ['sw-KE', 'Kenya']],
- ['ქართული',       ['ka-GE']],
- ['Հայերեն',          ['hy-AM']],
- ['தமிழ்',            ['ta-IN', 'இந்தியா'],
-                     ['ta-SG', 'சிங்கப்பூர்'],
-                     ['ta-LK', 'இலங்கை'],
-                     ['ta-MY', 'மலேசியா']],
- ['తెలుగు',           ['te-IN']],
- ['Tiếng Việt',      ['vi-VN']],
- ['Türkçe',          ['tr-TR']],
- ['اُردُو',            ['ur-PK', 'پاکستان'],
-                     ['ur-IN', 'بھارت']],
- ['Ελληνικά',         ['el-GR']],
- ['български',         ['bg-BG']],
- ['Pусский',          ['ru-RU']],
- ['Српски',           ['sr-RS']],
- ['Українська',        ['uk-UA']],
- ['한국어',            ['ko-KR']],
- ['中文',             ['cmn-Hans-CN', '普通话 (中国大陆)'],
-                     ['cmn-Hans-HK', '普通话 (香港)'],
-                     ['cmn-Hant-TW', '中文 (台灣)'],
-                     ['yue-Hant-HK', '粵語 (香港)']],
- ['日本語',           ['ja-JP']],
- ['हिन्दी',             ['hi-IN']],
- ['ภาษาไทย',         ['th-TH']]];
-
 // remove duplicate tabs because i wanted to prevent duplicate emails caused by multiple onMessage listeners from different opened tabs being called
 chrome.tabs.query({ active: true, currentWindow: true }, async tabs => {
     if (tabs.length) {
@@ -122,17 +18,6 @@ chrome.tabs.query({ active: true, currentWindow: true }, async tabs => {
                 }
             });
         }
-    }
-});
-
-chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
-    console.info("onMessage", message);
-    if (message.command == "featuresProcessed") {
-        donationClickedFlagForPreventDefaults = true;
-        document.querySelectorAll("[mustDonate]").forEach(el => {
-            el.removeAttribute("mustDonate");
-        });
-        sendResponse();
     }
 });
 
@@ -209,8 +94,8 @@ async function initPage(tabName) {
 				}, seconds(1));
 			}
 
-			var notificationSound = await storage.get("notificationSound");
-			if (notificationSound) {
+			const notificationSound = await storage.get("notificationSound");
+			if (NOTIFICATION_SOUND_CHOICES.has(notificationSound)) {
 				show("#soundOptions");
 			} else {
 				hide("#soundOptions");
@@ -528,10 +413,10 @@ async function initPage(tabName) {
 						storage.set("dndDuringCalendarEvent", checked);
 					} else {
 						this.checked = false;
-						requiresCalendarExtension("dndDuringCalendarEvent");
+						requiresCalendarExtension();
 					}
 				}).catch(error => {
-                    requiresCalendarExtension("dndDuringCalendarEvent");
+                    requiresCalendarExtension();
                 });
 			});
 
@@ -787,6 +672,7 @@ async function initPage(tabName) {
 			
 			initPopupWindowOptions();
 
+			onClick("#browserButtonAction", () => hide("#browserButtonActionToolTip"));
 			selector("#all-browser-button-dropdowns select").addEventListener("change", async function (e) {
 				await waitForStorageSync();
 				initPopupWindowOptions(e.target.value);
@@ -1005,10 +891,7 @@ async function initPage(tabName) {
 
                 const MAX_ACCOUNTS_FOR_FREE = 3;
                 if (!getAccountsWithErrors(accounts).length && accounts.length == MAX_ACCOUNTS_FOR_FREE && !await canAddMultipleAccounts()) {
-                    openContributeDialog("addMultipleAccounts", {
-                        addMultipleAccounts: true,
-                        maxAccountsForFree: MAX_ACCOUNTS_FOR_FREE
-                    });
+                    showLockedFeatureNotice(MAX_ACCOUNTS_FOR_FREE);
                     return;
                 }
 
@@ -1021,12 +904,8 @@ async function initPage(tabName) {
                 showLoading();
 
                 try {
-                    const response = await sendMessageToBG("addAccountViaOauth", {tokenResponse: tokenResponse});
+                    await sendMessageToBG("addAccountViaOauth", {tokenResponse: tokenResponse});
                     await initAllAccounts();
-
-                    if (response?.syncSignInIdError) {
-                        niceAlert("Could not determine the sign in order, so assuming " + accounts.length);
-                    }
 
                     loadAccountsOptions({ selectedEmail: tokenResponse.userEmail });
                     initDisplayForAccountAddingMethod();
@@ -1049,86 +928,7 @@ async function initPage(tabName) {
 				});
             });
             
-		} else if (tabName == "voiceInput") {
-			if (!('webkitSpeechRecognition' in window)) {
-				byId("voiceInput").setAttribute("disabled", true);
-			}
-
-
-			initVoiceInputOptions();
-
-            if (await storage.get("voiceInput")) {
-                byId("voiceInput").checked = true;
-            }
-
-            addEventListeners("#voiceInput", "change", async function () {
-				if (this.checked) {
-                    const granted = await chrome.permissions.request({permissions: ["webRequest"]});
-                    if (granted) {
-                        await storage.enable("voiceInput");
-                        // note: when removing webRequest it stays accessible until extension is reloaded
-                        sendMessageToBG("initWebRequest");
-    
-                        const tabs = await chrome.tabs.query({ url: "https://mail.google.com/*" });
-                        tabs.forEach(tab => {
-                            insertSpeechRecognition(tab.id);
-                        });
-
-                        initVoiceInputOptions();
-                    }
-				} else {
-                    await storage.disable("voiceInput");
-					// wait for pref to be saved then reload tabs
-					await waitForStorageSync();
-					const tabs = await chrome.tabs.query({ url: "https://mail.google.com/*" });
-                    tabs.forEach(tab => {
-                        chrome.tabs.reload(tab.id);
-                    });
-                    
-                    initVoiceInputOptions();
-				}
-			});
-
-			// init languages
-			if (window.voiceInputLanguage) {
-				var voiceInputDialectPref = await storage.get("voiceInputDialect", getPreferredLanguage());
-				var voiceInputLanguageIndex;
-				var voiceInputDialectIndex;
-				for (var i = 0; i < langs.length; i++) {
-					voiceInputLanguage.options[i] = new Option(langs[i][0], i);
-					//console.log("lang: " + langs[i][0]);
-					for (var a = 1; a < langs[i].length; a++) {
-						//console.log("dial: " + langs[i][a][0]);
-						if (langs[i][a][0] == voiceInputDialectPref) {
-							voiceInputLanguageIndex = i;
-							voiceInputDialectIndex = a - 1;
-							break;
-						}
-					}
-				}
-
-				voiceInputLanguage.selectedIndex = voiceInputLanguageIndex;
-				updateVoiceInputCountry();
-				voiceInputDialect.selectedIndex = voiceInputDialectIndex;
-
-                addEventListeners("#voiceInputLanguage", "change", function () {
-					updateVoiceInputCountry();
-					if (voiceInputLanguage.options[voiceInputLanguage.selectedIndex].text == "English") {
-						voiceInputDialect.selectedIndex = 6;
-					}
-					onVoiceInputLanguageChange();
-				});
-
-                addEventListeners("#voiceInputDialect", "change", function () {
-					onVoiceInputLanguageChange();
-				});
-			}
 		} else if (tabName == "admin") {
-			onClick("#deleteAllCustomSounds", async function () {
-				await storage.remove("customSounds");
-				location.reload();
-            });
-
             onClick("#resetTranslationSettings", async function () {
                 await storage.remove("translationSettings");
                 showToast(getMessage("done"));
@@ -1431,7 +1231,7 @@ async function initPage(tabName) {
                             const jsonObject = JSON.parse(jsonString);
                             console.log("jsonobject", jsonObject);
 
-                            syncOptions.importIndexedDB(jsonObject, true).then(async () => {
+                            syncOptions.importIndexedDB(jsonObject).then(async () => {
                                 const exportDate = await storage.get("_exportDate");
                                 if (exportDate?.diffInDays() < -30) { // 1 month
                                     await niceAlert("Importing old configuration files, may cause issues and might require a re-installation of the extension.");
@@ -1609,237 +1409,51 @@ async function pollAndLoad(params) {
     }
 }
 
-function addPaperItem(params) { // node, value, label, prepend
-	var paperItem;
-	
-	if (params.icon) {
-		paperItem = document.createElement("option");
-
-        const $ironIcon = document.createElement("j-icon");
-        $ironIcon.setAttribute("icon", params.icon);
-
-		emptyAppend(paperItem, $ironIcon, params.label); // patch seems polymer would add shadydom when creating the paper-icon-item so i had to remove it
-	} else {
-		paperItem = document.createElement("option");
-		const textNode = document.createTextNode(params.label);
-		paperItem.appendChild(textNode);
-	}
-	
-	paperItem.setAttribute("value", params.value);
-	
-	if (params.prepend) {
-		params.node.insertBefore(paperItem, params.node.firstChild);
-	} else {
-		params.node.appendChild(paperItem);
-	}
-}
-
-function addSeparator(node, prepend) {
-	const paperItem = document.createElement("hr");
-	
-	if (prepend) {
-		node.insertBefore(paperItem, node.firstChild);
-	} else {
-		node.appendChild(paperItem);
-	}
-}
-
 async function generateSoundOptions(account, labelValue) {
-	let template = byId("soundsDropDown");
-	if (template) {
-		template = template.cloneNode(true);
-        template.content.querySelector(".label-text").textContent = getMessage("notificationSound");
-		const paperMenuDiv = template.content.querySelector("select");
-	
-		const sounds = await storage.get("customSounds");
-		if (sounds?.length) {
-			addSeparator(paperMenuDiv);
-            sounds.forEach(sound => {
-				addPaperItem({node:paperMenuDiv, value:"custom_" + sound.name, label:sound.name});
-			});
-		}
-		
-		addSeparator(paperMenuDiv);
-		addPaperItem({node:paperMenuDiv, value:"custom", label:getMessage("uploadSound"), icon:"cloud-upload"});
-		addPaperItem({node:paperMenuDiv, value:"record", label:getMessage("recordSound"), icon:"mic"});
+    const template = byId("soundsDropDown");
+    if (!template) {
+        return;
+    }
 
-		var $dropdown = initTemplate(template).firstElementChild;
-		var $paperMenu = $dropdown.querySelector("select");
-	
-		const defaultValue = await storage.get("notificationSound");
-		
-		if (account) {
-			const settingValue = await account.getSettingForLabel("sounds", labelValue, defaultValue);
-			$paperMenu.value = settingValue;
-		} else {
-			$paperMenu.value = defaultValue;
-		}
-		
-		if (account) {
-			initPaperElement($paperMenu, {account:account, key:"sounds", label:labelValue});
-		}
+    const dropdown = initTemplate(template).firstElementChild;
+    dropdown.querySelector(".label-text").textContent = getMessage("notificationSound");
+    const soundSelect = dropdown.querySelector("select");
 
-        async function notificationSoundListener(event) {
-            const $paperMenu = event.target;
-            let soundName = event.target.value;
+    const defaultValue = await storage.get("notificationSound");
+    const selectedSound = account ? await account.getSettingForLabel("sounds", labelValue, defaultValue) : defaultValue;
+    soundSelect.value = NOTIFICATION_SOUND_CHOICES.has(selectedSound) ? selectedSound : "";
 
-            if (DetectClient.isWindows() && !soundName) {
-                let showWarning;
-                const desktopNotification = await storage.get("desktopNotification");
-                if (account) { // show warning if sound off and specific label notifs off
-                    showWarning = await account.getSettingForLabel("notifications", labelValue, desktopNotification);
-                } else { // show warning if general sound off and notifiations off
-                    showWarning = desktopNotification;
-                }
-                if (showWarning) {
-                    // commented because I'm using "silent = true" for notifications
-                }
-            }
+    if (account) {
+        initPaperElement(soundSelect, {account, key: "sounds", label: labelValue});
+    }
 
-            if (!account) {
-                byId("playNotificationSound").style.display = "block";
+    soundSelect.addEventListener("change", async event => {
+        const {value: soundName, dataset} = event.target;
 
-                if (soundName) {
-                    fadeIn("#soundOptions");
-                } else {
-                    hide("#soundOptions");
-                }
-            }
-
-            if (event.target.dataset.attemptedValue) {
-                soundName = event.target.dataset.attemptedValue;
-                delete event.target.dataset.attemptedValue;
-                playSound(soundName);
-                return;
-            }
-
-            if (soundName && soundName != "custom" && soundName != "record") {
-                playSound(soundName);
-            }
-
-            if (soundName == "custom") {
-                const $notificationSoundInputButton = byId("notificationSoundInputButton");
-                $notificationSoundInputButton._params = {
-                    $paperMenu: $paperMenu,
-                    account: account,
-                    labelValue: labelValue
-                };
-                $notificationSoundInputButton.click();
-            } else if (soundName == "record") {
-                    var mediaStream;
-                    var mediaRecorder;
-                    var chunks = [];
-                    var blob;
-                    
-                    var $content = initTemplate("recordSoundDialogTemplate");
-                    var $recordSoundWrapper = $content.querySelector(".recordSoundWrapper");
-                    var $recordSound = $content.querySelector("#recordSoundButton");
-
-                    onClickReplace($recordSound, function() {
-                        if ($recordSoundWrapper.classList.contains("recording")) {
-                            mediaRecorder.stop();
-                        } else {
-                            //navigator.mediaDevices.getUserMedia = navigator.getUserMedia || navigator.webkitGetUserMedia;
-                            navigator.mediaDevices.getUserMedia({audio: true}).then(responseMediaStream => {
-                                mediaStream = responseMediaStream;
-                                
-                                chunks = [];
-                                mediaRecorder = new MediaRecorder(mediaStream);
-                                mediaRecorder.start();
-                                mediaRecorder.ondataavailable = function(e) {
-                                    chunks.push(e.data);
-                                    
-                                    mediaStream.getTracks().forEach(function(track) {
-                                        track.stop();
-                                    });
-                                    
-                                    blob = new Blob(chunks, { 'type' : 'audio/webm' }); //  'audio/webm'  OR   audio/ogg; codecs=opus
-                                    blobToBase64(blob).then(response => {
-                                        const $dialog = byId("recordSoundDialog");
-                                        $dialog.querySelector("source").src = response;
-                                        
-                                        $recordSoundWrapper.classList.remove("recording");
-                                        $recordSoundWrapper.classList.add("recordedSound");
-                                        
-                                        $dialog.querySelectorAll(".buttons").forEach(el => el.removeAttribute("hidden"));
-
-                                        $dialog.querySelector("audio").load();
-                                        return $dialog.querySelector("audio").play();
-                                    }).catch(error => {
-                                        showError(error);
-                                    });
-                                }
-                                mediaRecorder.onwarning = function(e) {
-                                    console.warn('mediarecord wraning: ' + e);
-                                };
-                                mediaRecorder.onerror = function(e) {
-                                    console.error('mediarecord error: ' + e);
-                                    showError(e);
-                                };
-                                
-                                $recordSoundWrapper.classList.remove("recordedSound");
-                                $recordSoundWrapper.classList.add("recording");
-                            }).catch(error => {
-                                console.error(error);
-                                showError(error.name);
-                            });
-                        }
-                    });
-
-                    function onDialogClose() {
-                        if (mediaStream) {
-                            mediaStream.getAudioTracks()[0].stop();
-                            $recordSoundWrapper.classList.remove("recordedSound", "recording");
-                        }
-                    }
-                    
-                    openDialog($content, {
-                        id: "recordSoundDialog",
-                        buttons: [{
-                            label: getMessage("cancel"),
-                            onClick: function(dialog) {
-                                onDialogClose();
-                                dialog.close();
-                            }
-                        }, {
-                            label: getMessage("save"),
-                            primary: true,
-                            onClick: function(dialog) {
-                                onDialogClose();
-
-                                if (dialog.querySelector("form").checkValidity()) {
-                                    addCustomSound({
-                                        $paperMenu: $paperMenu,
-                                        account: account,
-                                        labelValue: labelValue,
-                                        title: byId("recordedSoundTitle").value,
-                                        data: dialog.querySelector("source").src,
-                                        overwrite:true
-                                    });
-                                    dialog.close();
-                                    showToast(getMessage("done"));
-                                } else {
-                                    dialog.querySelector("form").reportValidity();
-                                }
-                            }
-                        }]
-                    });
-            } else if (!account) {
-                storage.set("notificationSound", soundName).catch(error => {
-                    showError(error);
-                });
+        if (!account) {
+            if (soundName) {
+                fadeIn("#soundOptions");
+            } else {
+                hide("#soundOptions");
             }
         }
 
-        $paperMenu.addEventListener("change", notificationSoundListener);
-		
-		onClick("#browserButtonAction", function() {
-			hide("#browserButtonActionToolTip");
-		});
-		
-	}
-	
-	return $dropdown;
+        const soundToPreview = dataset.attemptedValue ?? soundName;
+        delete dataset.attemptedValue;
+        if (soundToPreview) {
+            playSound(soundToPreview);
+        }
+
+        if (!account) {
+            try {
+                await storage.set("notificationSound", soundName);
+            } catch (error) {
+                showError(error);
+            }
+        }
+    });
+
+    return dropdown;
 }
 
 async function generateVoiceOptions(account, labelValue) {
@@ -1850,8 +1464,7 @@ async function generateVoiceOptions(account, labelValue) {
 		const paperMenuDiv = template.content.querySelector("select");
 	
 		if (account) {
-			addSeparator(paperMenuDiv, true);
-			addPaperItem({node:paperMenuDiv, value:"", label:getMessage("off"), prepend:true});
+			paperMenuDiv.prepend(new Option(getMessage("off"), ""), document.createElement("hr"));
 		}
 
 		var $dropdown = initTemplate(template).firstElementChild;
@@ -2310,7 +1923,7 @@ async function loadAccountsOptions(loadAccountsParams = {}) {
         showError(lastError);
     }
 	
-    document.body.classList.toggle("disabledSound", !await storage.get("notificationSound"));
+    document.body.classList.toggle("disabledSound", !NOTIFICATION_SOUND_CHOICES.has(await storage.get("notificationSound")));
 	document.body.classList.toggle("disabledVoice", !await storage.get("notificationVoice"));
 	document.body.classList.toggle("disabledNotification", !await storage.get("desktopNotification"));
 	document.body.classList.toggle("browserButtonAction_gmailInbox", await storage.get("browserButtonAction") == BrowserButtonAction.GMAIL_INBOX || await storage.get("browserButtonAction") == BrowserButtonAction.GMAIL_INBOX_SIDE_PANEL);
@@ -2527,6 +2140,10 @@ async function playSound(soundName) {
 		soundName = await storage.get("notificationSound");
 	}
 
+    if (!NOTIFICATION_SOUND_CHOICES.has(soundName)) {
+        return;
+    }
+
     if (soundName == SYSTEM_DEFAULT_SOUND) {
         chrome.notifications.create("", {
             type: "basic",
@@ -2570,55 +2187,6 @@ async function playVoice() {
     }
 }
 
-function updateVoiceInputCountry() {
-	for (var i = voiceInputDialect.options.length - 1; i >= 0; i--) {
-		voiceInputDialect.remove(i);
-	}
-	var list = langs[voiceInputLanguage.selectedIndex];
-	for (var i = 1; i < list.length; i++) {
-		voiceInputDialect.options.add(new Option(list[i][1], list[i][0]));
-	}
-	voiceInputDialect.style.visibility = list[1].length == 1 ? 'hidden' : 'visible';
-}
-
-async function initVoiceInputOptions() {
-	if (await storage.get("voiceInput")) {
-		show("#voiceInputOptions");
-	} else {
-		hide("#voiceInputOptions");
-	}
-}
-
-function onVoiceInputLanguageChange() {
-	storage.set("voiceInputDialect", voiceInputDialect.value);
-}
-
-async function resetCustomSounds() {
-	var found = false;
-	var emailSettings = deepClone(await storage.get("emailSettings"));
-	
-	if (emailSettings) {	
-		try {
-			for (const email in emailSettings) {
-				for (const label in emailSettings[email].sounds) {
-					if (emailSettings[email].sounds[label].includes("custom_")) {
-						found = true;
-						emailSettings[email].sounds[label] = await storage.get("notificationSound");
-					}
-				}
-			}								
-		} catch (e) {
-			logError("error with hasCustomSounds: " + e);
-		}
-	}
-	
-	if (found) {
-		await storage.set("emailSettings", emailSettings);
-	}
-	
-	return found;
-}
-
 async function updateCustomIcons() {
 	
 	async function updateCustomIcon(iconFlagId) {
@@ -2640,55 +2208,6 @@ async function updateCustomIcons() {
 	updateCustomIcon("customButtonIconUnread");
 	
 	byId("currentBadgeIcon").setAttribute("src", await buttonIcon.generateButtonIconPath());
-}
-
-async function addCustomSound(params) {
-	var title = params.title;
-	
-	let customSounds = deepClone(await storage.get("customSounds"));
-	customSounds ||= [];
-
-	var existingCustomSoundIndex = -1;
-	customSounds.forEach((customSound, index) => {
-		if (customSound.name == title) {
-			existingCustomSoundIndex = index;
-		}
-	});
-
-	if (params.overwrite && existingCustomSoundIndex != -1) {
-		customSounds[existingCustomSoundIndex] = {name:title, data:params.data};
-	} else {
-		// look for same filenames if so change the name to make it unique
-		if (existingCustomSoundIndex != -1) {
-			title += "_" + String(Math.floor(Math.random() * 1000));
-		}
-		customSounds.push({name:title, data:params.data});
-	}
-
-	storage.set("customSounds", customSounds).then(() => {
-		playSound("custom_" + title);
-		if (params.account) {
-			// label specific
-			return params.account.saveSettingForLabel("sounds", params.labelValue, "custom_" + title).then(() => {
-				selectorAll(".monitorLabelLine").forEach(async el => {
-					const labelValue = el._labelValue;
-					const soundDropdown = await generateSoundOptions(params.account, labelValue);
-					el.querySelector(".soundOptionsWrapper select")?.replaceWith( soundDropdown );
-				});
-				
-			});
-		} else {
-			// default
-			return storage.set("notificationSound", "custom_" + title).then(async () => {
-				const soundDropdown = await generateSoundOptions();
-				params.$paperMenu.replaceWith( soundDropdown );
-			});
-		}
-	}).catch(error => {
-		var error = "Error saving file: " + error + " Try a smaller file or another one or click the 'Not working' link.";
-		niceAlert(error);
-		logError(error);
-	});
 }
 
 async function initDisplayForAccountAddingMethod() {
@@ -2810,34 +2329,6 @@ function highlightAddAccount() {
     
     donationClickedFlagForPreventDefaults = await storage.get("donationClicked");
 
-    // Must be loaded outside of tab inits because this is used for Notification and Accounts tabs
-    addEventListeners("#notificationSoundInputButton", "change", function () {
-        var params = this._params;
-        var file = this.files[0];
-        var fileReader = new FileReader();
-
-        fileReader.onloadend = async function () {
-
-            var customSounds = await storage.get("customSounds");
-            if (!customSounds) {
-                customSounds = [];
-            }
-
-            var soundFilename = file.name.split(".")[0];
-
-            params.title = soundFilename;
-            params.data = this.result;
-            addCustomSound(params);
-        }
-
-        fileReader.onabort = fileReader.onerror = function (e) {
-            niceAlert("Problem loading file");
-        }
-
-        console.log("file", file)
-        fileReader.readAsDataURL(file);
-    });
-
     onClick(".secondary-nav > ul > li", function(e) {
         const tabName = this.getAttribute("value");
         showOptionsSection(tabName);
@@ -2883,9 +2374,7 @@ function highlightAddAccount() {
                 cancel: true,
             }).then(response => {
                 if (response == "ok") {
-                    syncOptions.load(items).then(items => {
-                        resetCustomSounds();
-                        
+                    syncOptions.load(items).then(() => {
                         openDialog("Options restored!", {
                             buttons: [{
                                 label: "Restart extension",
