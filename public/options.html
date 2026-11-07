@@ -111,10 +111,6 @@
 
 		#accountsAndLabels {margin:30px 0}
 		
-		.autoDetect .signature {display:none !important}
-		.autoDetect .conversationView {display:none !important}
-		.autoDetect #addAccountWrapper {display:none}
-		
 		.accountError {
             color:red !important;
         }
@@ -985,12 +981,7 @@
             <div id="accountsPage" class="page" value="accounts">
                 <div class="layout vertical" style="width:807px">
                     <div class="layout horizontal justified center card" style="padding:20px">
-                        <div id="accountAddingMethodWrapper" class="layout horizontal center">
-                            <div class="layout vertical" style="gap: 10px">
-                                <label><input type="radio" indexdb-storage="accountAddingMethod" name="accountAddingMethod" value="autoDetect"> <span msg="autoDetectAccountsStaySignedIn">autoDetectAccountsStaySignedIn</span></label>
-                                <label><input type="radio" indexdb-storage="accountAddingMethod" name="accountAddingMethod" value="oauth"> <span msg="addAccountsStaySignedIn">addAccountsStaySignedIn</span></label>
-                            </div>
-                        </div>
+                        <div class="layout horizontal center"><span msg="addAccountsStaySignedIn">Add accounts and stay signed in</span></div>
                         <div class="layout vertical end">
                             <label>
                                 <span class="label-text" msg="pollingInterval"></span>
@@ -1014,7 +1005,6 @@
                         <div class="layout horizontal center justified" style="padding: 10px 20px; gap: 10px">
                             <div class="accountsLabelsHeader" style="flex: 1" msg="accounts">accounts</div>
                             <j-button class="refresh" icon="refresh"></j-button>
-                            <j-button id="grant-host-permission" class="colored" hidden icon="warning" msg="grantAccess"></j-button>
                             <div id="accountErrorButtons" class="layout horizontal col-gap" hidden>
                                 <j-button id="signIn" icon="account-circle" class="raised" msg="signOutAndIn"></j-button>
                             </div>
@@ -1100,8 +1090,6 @@
                     <j-button id="revokeAllAccess" class="filled" icon="remove-circle-outline" msg="revokeAccess"></j-button>
                     <j-button id="resetSettings" class="filled" icon="settings"><span>Reset Settings to Defaults</span></j-button>
                     <j-button id="reload-extension" class="filled" icon="refresh">Reload extension</j-button>
-                    <j-button id="debugSignInIssue" class="filled" icon="bug-report"><span>Debug sign-in issue (ie. Edge appears signed out)</span></j-button>
-                    <j-button id="reinitGmailSignIn" class="filled" icon="autorenew"><span>Reinitialize sign-in via offscreen document</span></j-button>
                 </div>
 
                 <fieldset class="options selected">

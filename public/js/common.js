@@ -3259,9 +3259,22 @@ function dStr(raw, offset = -1) {
 }
 
 
+class AuthRequiredError extends Error {
+    constructor(message, {reason, userEmail, cause} = {}) {
+        super(message, cause ? {cause: cause} : undefined);
+        this.name = "AuthRequiredError";
+        this.code = "AUTH_REQUIRED";
+        this.authRequired = true;
+        this.reason = reason;
+        this.userEmail = userEmail;
+    }
+}
+
 function OAuthForDevices(defaultParams) {
 
 	var that = this;
+	let tokenMutationTail = Promise.resolve();
+	const refreshPromises = new Map();
 
 	const GOOGLE_AUTH_URL = "https://accounts.google.com/o/oauth2/v2/auth";
 	const GOOGLE_WEB_APP_CLIENT_ID = "450788627700-m1vhpe3biqmp4vgaachs2us80updp12j.apps.googleusercontent.com";
@@ -3289,31 +3302,39 @@ function OAuthForDevices(defaultParams) {
         await storage.setEncryptedObj(defaultParams.storageKey, tokenResponses);
     }
 
-    async function sequentialFunction(fn) {
-        return new Promise(async (resolve, reject) => {
-            if (that.sequentialFunctionPromise) {
-                await that.sequentialFunctionPromise;
-                await fn();
-                that.sequentialFunctionPromise = null;
-                resolve();
-            } else {
-                that.sequentialFunctionPromise = new Promise(async (resolve, reject) => {
-                    await fn();
-                    resolve();
-                }).then(() => {
-                    that.sequentialFunctionPromise = null;
-                    resolve();
-                })
-            }
+    function sequentialFunction(fn) {
+        const run = () => globalThis.navigator?.locks
+            ? globalThis.navigator.locks.request(`checker-plus-${defaultParams.storageKey}`, fn)
+            : fn();
+        const result = tokenMutationTail.then(run, run);
+        tokenMutationTail = result.then(() => undefined, () => undefined);
+        return result;
+    }
+
+    async function mutateTokenResponses(mutator) {
+        return sequentialFunction(async () => {
+            const tokenResponses = await that.getTokenResponses();
+            const result = await mutator(tokenResponses);
+            await setTokenResponses(tokenResponses);
+            return result;
         });
     }
 
-    async function updateToken(tokenResponse) {
-        await sequentialFunction(async () => {
-            const tokenResponses = await that.getTokenResponses();
-            const index = await that.findTokenResponseIndex(tokenResponse);
+    async function updateToken(tokenResponse, expectedCredential) {
+        return mutateTokenResponses(tokenResponses => {
+            const index = tokenResponses.findIndex(element => element.userEmail.equalsIgnoreCase(tokenResponse.userEmail));
+            if (index == -1) {
+                return null;
+            }
+
+            const currentToken = tokenResponses[index];
+            const currentCredential = currentToken.refresh_token || currentToken.access_token;
+            if (expectedCredential && currentCredential != expectedCredential) {
+                return currentToken;
+            }
+
             tokenResponses[index] = tokenResponse;
-            await setTokenResponses(tokenResponses);
+            return tokenResponse;
         });
     }
 
@@ -3340,7 +3361,6 @@ function OAuthForDevices(defaultParams) {
         try {
             return await fetchJSON(url, data, options);
         } catch (response) {
-            console.log("oauthfetchresponse", response);
             let error;
             if (response.error) {
                 if (response.error.message) {
@@ -3350,6 +3370,8 @@ function OAuthForDevices(defaultParams) {
                 } else { // token errors look like this {"error": "invalid_grant", "error_description": "Bad Request"}
                     error = Error(response.error);
                     error.code = response.code;
+                    error.oauthError = response.error;
+                    error.oauthErrorDescription = response.error_description;
                 }
             } else if (response instanceof Response) {
                 error = Error(response.statusText);
@@ -3359,12 +3381,6 @@ function OAuthForDevices(defaultParams) {
                 }
             } else {
                 error = response;
-            }
-
-            if (error.status == "INVALID_ARGUMENT") { // happens with "Invalid to header" ie. not email in to field
-                // use message from error
-            } else if (error == "invalid_grant" || error == "invalid_request" || error.code == ErrorCodes.BAD_REQUEST || error.code == ErrorCodes.UNAUTHORIZED) { // i removed 400 because it happens when entering invalid data like a quick add of "8pm-1am Test 1/1/19"
-                error.message = "You need to re-grant access, it was probably revoked";
             }
 
             console.error("oauthFetch: " + (error?.cause || error?.code || error));
@@ -3433,13 +3449,15 @@ function OAuthForDevices(defaultParams) {
             // empty data happens when user does a method like DELETE where this no content returned
             return data || {};
         } catch (error) {
-            copyObj(params, error);
+            error.requestMethod = params.type;
+            error.requestUrl = params.url;
             throw error;
         }
 	}
 	
 	async function ensureToken(tokenResponse) {
         if (tokenResponse.chromeProfile) {
+            const previousCredential = tokenResponse.access_token;
             const getAuthTokenParams = {
                 interactive: false,
                 scopes: (tokenResponse.scopes || [Scopes.GMAIL_MODIFY]) // legacy default to initial full scope (before i reduced them)
@@ -3447,9 +3465,19 @@ function OAuthForDevices(defaultParams) {
             try {
                 const authResponse = await getAuthToken(getAuthTokenParams);
                 tokenResponse.access_token = authResponse.token;
-                await updateToken(tokenResponse);
+                const storedToken = await updateToken(tokenResponse, previousCredential);
+                if (!storedToken) {
+                    throw new AuthRequiredError("Google account access was removed.", {
+                        reason: "token_removed",
+                        userEmail: tokenResponse.userEmail
+                    });
+                }
+                Object.assign(tokenResponse, storedToken);
                 return {};
             } catch (errorMessage) {
+                if (errorMessage instanceof AuthRequiredError) {
+                    throw errorMessage;
+                }
                 const error = Error(errorMessage);
                 error.tokenResponse = tokenResponse;
                 error.oauthAction = "refreshToken";
@@ -3460,7 +3488,6 @@ function OAuthForDevices(defaultParams) {
                 throw error;
             }
         } else if (isExpired(tokenResponse)) {
-            console.log("token expired: ", tokenResponse);
             return refreshToken(tokenResponse);
         } else {
             return {};
@@ -3468,10 +3495,27 @@ function OAuthForDevices(defaultParams) {
 	}
 
 	async function refreshToken(tokenResponse) {
+        const normalizedEmail = tokenResponse.userEmail.toLowerCase();
+        const refreshKey = `${normalizedEmail}:${tokenResponse.refresh_token}`;
+        let refreshPromise = refreshPromises.get(refreshKey);
+        if (!refreshPromise) {
+            refreshPromise = refreshTokenInternal(tokenResponse).finally(() => {
+                refreshPromises.delete(refreshKey);
+            });
+            refreshPromises.set(refreshKey, refreshPromise);
+        }
+
+        const refreshedToken = await refreshPromise;
+        Object.assign(tokenResponse, refreshedToken);
+        return {tokenResponse: tokenResponse};
+    }
+
+	async function refreshTokenInternal(tokenResponse) {
         console.log("refresh token: " + tokenResponse.userEmail + " now time: " + Date.now().toString());
 
+        const previousRefreshToken = tokenResponse.refresh_token;
         let data = {
-            refresh_token: tokenResponse.refresh_token,
+            refresh_token: previousRefreshToken,
             extension: ITEM_ID,
         };
 
@@ -3484,12 +3528,25 @@ function OAuthForDevices(defaultParams) {
             data = await getAuthTokenFromServer(data);
         } catch (errorMessage) {
             const error = (typeof errorMessage === 'string') ? Error(errorMessage) : errorMessage;
-            error.tokenResponse = tokenResponse;
-            error.oauthAction = "refreshToken";
+            if (error.oauthError == "invalid_grant" || error.message == "invalid_grant") {
+                const currentToken = await that.removeTokenResponse({
+                    userEmail: tokenResponse.userEmail,
+                    expectedCredential: previousRefreshToken
+                });
+                if (currentToken) {
+                    return currentToken;
+                }
+                throw new AuthRequiredError("Google account access has expired. Add the account again.", {
+                    reason: "invalid_grant",
+                    userEmail: tokenResponse.userEmail,
+                    cause: error
+                });
+            }
             throw error;
         }
 
         tokenResponse.access_token = data.access_token;
+        tokenResponse.refresh_token = data.refresh_token || tokenResponse.refresh_token;
         tokenResponse.token_type = data.token_type;
         tokenResponse.expires_in = data.expires_in;
         setExpiryDate(tokenResponse);
@@ -3497,9 +3554,15 @@ function OAuthForDevices(defaultParams) {
 
         // patch #1 of 2 for access revoke concurrency issue, because array items were being overwritten : https://jasonsavard.com/forum/discussion/5171/this-access-was-revoked-error-keeps-happening-even-after-reinstalling-etc#latest
         // you can reproduce this by setting expired access tokens to ALL accounts and using old expiry dates and then reload the extension, it's intermittent
-        await updateToken(tokenResponse);
+        const storedToken = await updateToken(tokenResponse, previousRefreshToken);
+        if (!storedToken) {
+            throw new AuthRequiredError("Google account access was removed.", {
+                reason: "token_removed",
+                userEmail: tokenResponse.userEmail
+            });
+        }
 
-        return {tokenResponse:tokenResponse};
+        return storedToken;
 	}
 	
 	// private isExpired
@@ -3534,7 +3597,7 @@ function OAuthForDevices(defaultParams) {
     }
 
 	// public method, meant to be called before sending multiple asynchonous requests to .send
-	this.ensureTokenForEmail = async function(userEmails) {
+    this.ensureTokenForEmail = async function(userEmails) {
         // if single email passed, put it into an array
         if (!Array.isArray(userEmails)) {
             userEmails = [userEmails];
@@ -3547,9 +3610,10 @@ function OAuthForDevices(defaultParams) {
                 const response = await ensureToken(tokenResponse);
                 responses.push(response);
             } else {
-                const error = Error("no token for: " + userEmail + ": might have not have been granted access");
-                console.warn(error);
-                throw error;
+                throw new AuthRequiredError("Google account access is required. Add the account again.", {
+                    reason: "missing_token",
+                    userEmail: userEmail
+                });
             }
         }
 
@@ -3560,7 +3624,7 @@ function OAuthForDevices(defaultParams) {
         }
 	}		
 	
-	this.send = async function(params) {
+    this.send = async function(params) {
         let tokenResponse;
         // if tokenresponse directly passsed here then use it, else let's use the userEmail to find the token
         if (params.tokenResponse) {
@@ -3572,7 +3636,31 @@ function OAuthForDevices(defaultParams) {
             await ensureToken(tokenResponse);
             // patch #2 of 2 happened with 3+ accounts - access revoke concurrency issue : https://jasonsavard.com/forum/discussion/5171/this-access-was-revoked-error-keeps-happening-even-after-reinstalling-etc#latest
             params.tokenResponse = tokenResponse;
-            return sendOAuthRequest(params);
+            try {
+                return await sendOAuthRequest(params);
+            } catch (error) {
+                if (error.code == ErrorCodes.UNAUTHORIZED || error.status == ErrorCodes.UNAUTHORIZED) {
+                    if (tokenResponse.chromeProfile) {
+                        await removeCachedAuthToken(tokenResponse.access_token);
+                        await ensureToken(tokenResponse);
+                    } else {
+                        await refreshToken(tokenResponse);
+                    }
+                    try {
+                        return await sendOAuthRequest(params);
+                    } catch (retryError) {
+                        if (retryError.code == ErrorCodes.UNAUTHORIZED || retryError.status == ErrorCodes.UNAUTHORIZED) {
+                            throw new AuthRequiredError("Google account access has expired. Add the account again.", {
+                                reason: "unauthorized_after_refresh",
+                                userEmail: tokenResponse.userEmail,
+                                cause: retryError
+                            });
+                        }
+                        throw retryError;
+                    }
+                }
+                throw error;
+            }
         } else {
             var errorEmail;
             if (params.userEmail?.includes("@")) {
@@ -3581,7 +3669,10 @@ function OAuthForDevices(defaultParams) {
                 errorEmail = "(/mail/u/*)";
             }
             console.warn("no token response found for email2: " + errorEmail + " " + params.url);
-            throw new Error(JError.NO_TOKEN_FOR_EMAIL);
+            throw new AuthRequiredError("Google account access is required. Add the account again.", {
+                reason: "missing_token",
+                userEmail: params.userEmail
+            });
         }
 	}
 	
@@ -3604,16 +3695,64 @@ function OAuthForDevices(defaultParams) {
 	}
 
 	this.removeTokenResponse = async function(params) {
-        const index = await that.findTokenResponseIndex(params);
-        if (index != -1) {
-            const tokenResponses = await that.getTokenResponses();
-            tokenResponses.splice(index, 1);
-            await setTokenResponses(tokenResponses);
-        }
+        return mutateTokenResponses(tokenResponses => {
+            const index = tokenResponses.findIndex(element => element.userEmail.equalsIgnoreCase(params.userEmail));
+            if (index != -1) {
+                const tokenResponse = tokenResponses[index];
+                const currentCredential = tokenResponse.refresh_token || tokenResponse.access_token;
+                if (params.expectedCredential && currentCredential != params.expectedCredential) {
+                    return tokenResponse;
+                }
+                tokenResponses.splice(index, 1);
+            }
+            return null;
+        });
 	}
 
+    async function revokeMatchingTokenResponses(predicate, revokedTokens = new Set()) {
+        return sequentialFunction(async () => {
+            const tokenResponses = await that.getTokenResponses();
+            const matchingTokens = tokenResponses.filter(predicate);
+            const failures = [];
+            let revoked = 0;
+
+            for (const tokenResponse of matchingTokens) {
+                if (tokenResponse.access_token) {
+                    await removeCachedAuthToken(tokenResponse.access_token).catch(() => {});
+                }
+                const token = tokenResponse.refresh_token || tokenResponse.access_token;
+                if (token && !revokedTokens.has(token)) {
+                    try {
+                        await revokeOAuthToken(tokenResponse);
+                        revokedTokens.add(token);
+                        revoked++;
+                    } catch (error) {
+                        failures.push({
+                            userEmail: tokenResponse.userEmail,
+                            message: error.message || String(error)
+                        });
+                    }
+                }
+            }
+
+            await setTokenResponses(tokenResponses.filter(tokenResponse => !predicate(tokenResponse)));
+            return {revoked: revoked, failures: failures};
+        });
+    }
+
+    this.revokeTokenResponse = function(params, revokedTokens) {
+        return revokeMatchingTokenResponses(
+            tokenResponse => tokenResponse.userEmail.equalsIgnoreCase(params.userEmail),
+            revokedTokens
+        );
+    }
+
+    this.revokeAllTokenResponses = function(revokedTokens) {
+        return revokeMatchingTokenResponses(() => true, revokedTokens);
+    }
+
 	this.removeAllTokenResponses = async function() {
-        await setTokenResponses([]);
+        await sequentialFunction(() => setTokenResponses([]));
 	}
 
 	this.removeAllCachedTokens = async function() {
@@ -3659,6 +3798,7 @@ function OAuthForDevices(defaultParams) {
             
             const codeVerifier = generateCodeVerifier();
             const codeChallenge = await generateCodeChallenge(codeVerifier);
+            const state = generateCodeVerifier();
 
             const searchParams = {
                 client_id: GOOGLE_WEB_APP_CLIENT_ID,
@@ -3668,7 +3808,8 @@ function OAuthForDevices(defaultParams) {
                 scope: (params.scopes || defaultParams.scopes).join(' '),
                 include_granted_scopes: true,
                 code_challenge: codeChallenge,
-                code_challenge_method: 'S256'
+                code_challenge_method: 'S256',
+                state: state
             }
 
             // seems had to add prompt=consent to get refresh token & I think access_type=offline
@@ -3683,11 +3824,18 @@ function OAuthForDevices(defaultParams) {
             const authParams = new URLSearchParams(searchParams);
             const responseUrl = await chrome.identity.launchWebAuthFlow({ url: `${GOOGLE_AUTH_URL}?${authParams.toString()}`, interactive: true });
             const url = new URL(responseUrl);
+            const expectedRedirectUrl = new URL(redirectURI);
+            if (url.origin != expectedRedirectUrl.origin || url.pathname != expectedRedirectUrl.pathname) {
+                throw new Error("Invalid OAuth redirect URL");
+            }
             const urlParams = new URLSearchParams(url.search);
             const urLParamsObj = Object.fromEntries(urlParams.entries());
 
             if (urLParamsObj.error) { // when user clicks cancel to permission screen: error=access_denied
                 throw new Error(urLParamsObj.error, {cause: ErrorCause.ACCESS_DENIED});
+            }
+            if (urLParamsObj.state != state || !urLParamsObj.code) {
+                throw new Error("Invalid OAuth response");
             }
 
             const data = await getAuthTokenFromServer({
@@ -3742,9 +3890,21 @@ function OAuthForDevices(defaultParams) {
             newlyGrantedChromeSignInScopes = authResponse.grantedScopes;
         }
 
-        console.log("token response", tokenResponse);
         const response = await that.getUserEmail(tokenResponse, sendOAuthRequest);
-        response.userEmail ??= params.email;
+        if (params.email && response.userEmail && !response.userEmail.equalsIgnoreCase(params.email.trim())) {
+            if (tokenResponse.chromeProfile) {
+                await removeCachedAuthToken(tokenResponse.access_token);
+            } else {
+                await revokeOAuthToken(tokenResponse);
+            }
+            const error = new Error(`You selected ${response.userEmail}. Select ${params.email} instead.`);
+            error.name = "OAuthIdentityMismatchError";
+            error.code = "OAUTH_IDENTITY_MISMATCH";
+            error.requestedEmail = params.email;
+            error.actualEmail = response.userEmail;
+            throw error;
+        }
+        response.userEmail ??= params.email?.trim();
         if (response.userEmail) {
             // add this to response
             tokenResponse.userEmail = response.userEmail;
@@ -3757,28 +3917,21 @@ function OAuthForDevices(defaultParams) {
             if (tokenResponse.expires_in) {
                 setExpiryDate(tokenResponse);
             }
-            const tokenResponses = await that.getTokenResponses();
-            const index = await that.findTokenResponseIndex(response);
-            if (index != -1) {
-                // update if exists
-
-                // Chrome sign in only lists newly granted scopes, doesn't include previous ones so must merge with existing
-                if (newlyGrantedChromeSignInScopes.length) {
-                    tokenResponse.scopes = [...new Set([...tokenResponses[index].scopes, ...newlyGrantedChromeSignInScopes])];
+            await mutateTokenResponses(tokenResponses => {
+                const index = tokenResponses.findIndex(element => element.userEmail.equalsIgnoreCase(response.userEmail));
+                if (index != -1) {
+                    if (newlyGrantedChromeSignInScopes.length) {
+                        tokenResponse.scopes = [...new Set([...tokenResponses[index].scopes, ...newlyGrantedChromeSignInScopes])];
+                    }
+                    tokenResponse.refresh_token ||= tokenResponses[index].refresh_token;
+                    tokenResponses[index] = tokenResponse;
+                } else {
+                    if (newlyGrantedChromeSignInScopes.length) {
+                        tokenResponse.scopes = newlyGrantedChromeSignInScopes;
+                    }
+                    tokenResponses.push(tokenResponse);
                 }
-
-                tokenResponses[index] = tokenResponse;
-            } else {
-                // add new token response
-
-                if (newlyGrantedChromeSignInScopes.length) {
-                    tokenResponse.scopes = newlyGrantedChromeSignInScopes;
-                }
-
-                tokenResponses.push(tokenResponse);
-            }
-            
-            await setTokenResponses(tokenResponses);
+            });
             return tokenResponse;
         } else {
             throw new Error("Could not fetch email");
@@ -4325,11 +4478,7 @@ var syncOptions = (function() {
                                     }
 
                                     content.push({ key: cursor.key, value: cursor.value });
-                                    try {
-                                        console.log("key: " + cursor.key + " value: ", cursor.value.value);
-                                    } catch (error) {
-                                        console.warn("could not log this one", error);
-                                    }
+                                    console.log("exporting key: " + cursor.key);
                                 }
         
                                 cursor.continue();
@@ -4345,13 +4494,11 @@ var syncOptions = (function() {
         
             try {
                 const dataToStore = await Promise.all(promises);
-                console.log(dataToStore);
                 // arguments is an array of structs where name=objectstorename and data=array of crap
                 // make a copy cuz I just don't like calling it argument
                 // var dataToStore = arguments;
                 // serialize it
                 const serializedData = JSON.stringify(dataToStore);
-                console.log("datastore:", dataToStore);
                 console.log("length: " + serializedData.length);
         
                 return { data: dataToStore };
@@ -4375,28 +4522,10 @@ var syncOptions = (function() {
                     if (value === undefined) {
                         console.warn("Undefined value for key: ", key);
                     } else {
-                        // Handle ArrayBuffer for tokenResponsesEmails specifically
-                        let revive = true;
-                        /*
-                        if (!importFromFile) {
-                            if ((key.indexOf("tokenResponses") == 0 || key == Encryption.EXPORTED_STORAGE_KEY)) {
-                                value = convertToUint8Array(value);
-                                value = convertToArrayBuffer(value);
-                                revive = false;
-                            } else if (key == Encryption.IV_STORAGE_KEY) {
-                                value = convertToUint8Array(value);
-                                revive = false;
-                            }
-                        }
-                        */
-
                         // could be excessive but i'm stringifying because i want parse with the datereviver (instead of interating the object myself in search of date strings)
-                        if (revive) {
-                            value = JSON.parse(JSON.stringify(value), dateReviver);
-                        }
+                        value = JSON.parse(JSON.stringify(value), dateReviver);
 
                         if (!DO_NOT_EXPORT.includes(key)) {
-                            console.log(key, value);
                             promises.push(storage.set(key, value));
                         }
                     }
@@ -5476,17 +5605,6 @@ function serializeForChromeStorage(value) {
     return storageValue;
 }
 
-function convertToUint8Array(value) {
-    if (typeof value !== "undefined") {
-        const ary = value.split(',');
-        return Uint8Array.from(ary);
-    }
-}
-
-function convertToArrayBuffer(uint8array) {
-    return uint8array?.buffer;
-}
-
 function IndexedDBStorage() {
     var that = this;
     let cachedItems;
@@ -5582,16 +5700,14 @@ function IndexedDBStorage() {
     };
 
     this.getEncryptedObj = async function(key, reviver = null) {
-        const value = await that.get(key);
+        const value = await that.getRaw(key);
+        if (value === undefined) {
+            return that.defaults?.[key];
+        }
         try {
             return await Encryption.decryptObj(value, reviver);
         } catch (error) {
-            if (!that.defaults) {
-                console.log("defaults not set yet, setting them now");
-                that.defaults = DEFAULT_SETTINGS;
-            }
-            console.log("Use default value probably not enc or first time");
-            return that.defaults[key];
+            throw new Error(`Could not decrypt ${key}`, {cause: error});
         }
     }
 
@@ -5795,6 +5911,24 @@ async function removeCachedAuthToken(token) {
     }
 }
 
+async function revokeOAuthToken(tokenResponse) {
+    const token = tokenResponse?.refresh_token || tokenResponse?.access_token;
+    if (!token || tokenResponse?.chromeProfile) {
+        return;
+    }
+
+    const response = await fetch("https://oauth2.googleapis.com/revoke", {
+        method: "POST",
+        headers: {
+            "content-type": "application/x-www-form-urlencoded"
+        },
+        body: new URLSearchParams({token: token})
+    });
+    if (!response.ok && response.status != ErrorCodes.BAD_REQUEST) {
+        throw new Error(`Could not revoke Google access (${response.status})`);
+    }
+}
+
 // note this same method name exists also in OAuthForDevices but it removes only the tokens for that instance, this ones removes them across all OAuthForDevices
 async function removeAllCachedTokens() {
     if (chrome.identity) {
@@ -5839,11 +5973,8 @@ function isEmptyObject(obj) {
 }
 
 function supportsChromeSignIn() {
-    if (DetectClient.isFirefox() || DetectClient.isEdge()) {
-        return false;
-    } else {
-        return true;
-    }
+    // Explicit Google Accounts OAuth is the only supported account flow.
+    return false;
 }
 
 function supportsRealtime() {
@@ -5859,18 +5990,6 @@ function browserAutomaticallyClosesPopup() {
 }
 
 class Encryption {
-
-    static async generateAesGcmParams() {
-        let iv = await storage.get(this.IV_STORAGE_KEY);
-        if (!iv) {
-            iv = globalThis.crypto.getRandomValues(new Uint8Array(12));
-            storage.set(this.IV_STORAGE_KEY, iv);
-        }
-        return {
-            name: this.ALGORITHM,
-            iv: iv
-        }
-    }
 
     static async generateAndExportKey() {
         const key = await globalThis.crypto.subtle.generateKey(
@@ -5890,7 +6009,7 @@ class Encryption {
         return key;
     }
     
-    static async getAesGcmKey() {
+    static async loadAesGcmKey() {
         const exportedKey = await storage.get(this.EXPORTED_STORAGE_KEY);
         let key;
         if (exportedKey) {
@@ -5912,16 +6031,40 @@ class Encryption {
     
         return key;
     }
+
+    static async getAesGcmKey() {
+        if (!this.keyPromise) {
+            const loadKey = () => this.loadAesGcmKey();
+            this.keyPromise = globalThis.navigator?.locks
+                ? globalThis.navigator.locks.request("checker-plus-encryption-key", loadKey)
+                : loadKey();
+            this.keyPromise.catch(() => {
+                this.keyPromise = null;
+            });
+        }
+        return this.keyPromise;
+    }
+
+    static isEncryptedEnvelope(value) {
+        return value?.v === 2 && Array.isArray(value.iv) && value.ciphertext;
+    }
     
     static async encrypt(message) {
         const enc = new TextEncoder();
         const encoded = enc.encode(message);
 
-        return globalThis.crypto.subtle.encrypt(
-            await this.generateAesGcmParams(),
+        const iv = globalThis.crypto.getRandomValues(new Uint8Array(12));
+        const ciphertext = await globalThis.crypto.subtle.encrypt(
+            {name: this.ALGORITHM, iv: iv},
             await this.getAesGcmKey(),
             encoded
         );
+        return {
+            v: 2,
+            algorithm: this.ALGORITHM,
+            iv: Array.from(iv),
+            ciphertext: ciphertext
+        };
     }
 
     static async encryptObj(obj, replacer) {
@@ -5931,12 +6074,14 @@ class Encryption {
 
     static async decrypt(ciphertext) {
         if (await storage.get(this.EXPORTED_STORAGE_KEY)) {
-            const aes = await this.generateAesGcmParams();
+            if (!this.isEncryptedEnvelope(ciphertext)) {
+                throw new Error("Invalid encrypted data");
+            }
             const aeskey = await this.getAesGcmKey();
             const decrypted = await globalThis.crypto.subtle.decrypt(
-                aes,
+                {name: this.ALGORITHM, iv: new Uint8Array(ciphertext.iv)},
                 aeskey,
-                ciphertext
+                ciphertext.ciphertext
             );
             const dec = new TextDecoder();
             const decoded = dec.decode(decrypted)
@@ -5954,7 +6099,6 @@ class Encryption {
 
 Encryption.ALGORITHM = "AES-GCM";
 Encryption.KEY_FORMAT = "raw";
-Encryption.IV_STORAGE_KEY = "_aesGcmIv"; // must start with _ to be ignored by sync because it's a type "Uint8Array" that can't be sycned properly
 Encryption.EXPORTED_STORAGE_KEY = "_aesGcmExportedKey";
 
 async function getImageBitmapFromUrl(url) {

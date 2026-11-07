@@ -85,7 +85,6 @@ export default defineConfig({
       "storage",
       "contextMenus",
       "identity",
-      "cookies",
       "declarativeNetRequestWithHostAccess",
       "scripting",
     ],

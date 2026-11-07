@@ -21,14 +21,6 @@ var SOUNDS_FOLDER = "/sounds/";
 
 const SYSTEM_DEFAULT_SOUND = "system-default";
 
-const ContentScriptIds = {
-    GMAIL_UNREAD_COUNT_SCRIPT: {
-        host: "https://mail.google.com/mail/u/*",
-        id: "gmailPageScript",
-        js: "js/gmail-unread-count-context.js",
-    }
-};
-
 /* MUST be synced with input value='???' in options.html */
 const BrowserButtonAction = {
     CHECKER_PLUS: "checkerPlus",
@@ -125,6 +117,7 @@ MailAction.MARK_AS_SPAM = "markAsSpam";
 MailAction.MARK_AS_NOT_SPAM = "markAsNotSpam";
 MailAction.APPLY_LABEL = "applyLabel";
 MailAction.REMOVE_LABEL = "removeLabel";
+MailAction.MOVE_LABEL = "moveLabel";
 MailAction.STAR = "star";
 MailAction.REMOVE_STAR = "removeStar";
 MailAction.REPLY = "reply";
@@ -286,7 +279,8 @@ const Scopes = {
     GMAIL_MODIFY:           "https://www.googleapis.com/auth/gmail.modify",
     CONTACTS_READ:          "https://www.googleapis.com/auth/contacts.readonly",
     CONTACTS_OTHER_READ:    "https://www.googleapis.com/auth/contacts.other.readonly",
-    USERINFO_PROFILE:       "https://www.googleapis.com/auth/userinfo.profile"
+    USERINFO_PROFILE:       "https://www.googleapis.com/auth/userinfo.profile",
+    USERINFO_EMAIL:         "https://www.googleapis.com/auth/userinfo.email"
 }
 
 var ContextMenu = {
@@ -423,7 +417,7 @@ var DEFAULT_SETTINGS = {
   "alwaysDisplayExternalContent": true,
   "showActionButtonsOnHover": true,      
   "keyboardException_R": "reply",
-  "accountAddingMethod": "autoDetect",
+  "accountAddingMethod": "oauth",
   "notificationButton1": "markAsRead",
   "notificationButton2": "delete",
   "showNotificationsForOlderDateEmails": false,
@@ -472,7 +466,11 @@ var DEFAULT_SETTINGS = {
 const DO_NOT_EXPORT = [
     "donationClicked",
     "paymentInfo",
-    "_minimumPayment"
+    "_minimumPayment",
+    "tokenResponsesEmails",
+    "tokenResponsesContacts",
+    "tokenResponsesProfiles",
+    "_aesGcmExportedKey"
 ]
 
 var DEFAULT_SETTINGS_ALLOWED_OFF = [
@@ -2551,7 +2549,6 @@ async function requestPermission(params = {}) {
         }
 
         hideLoading();
-        console.log("return tokenResponse", tokenResponse);
         return tokenResponse;
     } catch (error) {
         console.error(error);
@@ -2699,18 +2696,24 @@ async function initOauthAPIs() {
 
     // Contacts
     globalThis.oAuthForContacts = new OAuthForDevices({
-        scopes: [Scopes.CONTACTS_READ, Scopes.CONTACTS_OTHER_READ, Scopes.USERINFO_PROFILE],
+        scopes: [Scopes.CONTACTS_READ, Scopes.CONTACTS_OTHER_READ, Scopes.USERINFO_PROFILE, Scopes.USERINFO_EMAIL],
         storageKey: "tokenResponsesContacts",
         getUserEmail: async function(tokenResponse, sendOAuthRequest) {
-            const data = await sendOAuthRequest({
-                tokenResponse: tokenResponse,
-                url: PEOPLE_API.ME,
-                data: {
-                    "personFields":	"names,photos"
-                }
-            });
+            const [data, userInfo] = await Promise.all([
+                sendOAuthRequest({
+                    tokenResponse: tokenResponse,
+                    url: PEOPLE_API.ME,
+                    data: {
+                        "personFields": "names,photos"
+                    }
+                }),
+                sendOAuthRequest({
+                    tokenResponse: tokenResponse,
+                    url: "https://www.googleapis.com/oauth2/v2/userinfo"
+                })
+            ]);
 
-            const response = {};
+            const response = {userEmail: userInfo.email};
 
             if (data) {
                 console.log(data);
@@ -2730,8 +2733,15 @@ async function initOauthAPIs() {
 
     // Profile
     globalThis.oAuthForProfiles = new OAuthForDevices({
-        scopes: [Scopes.USERINFO_PROFILE],
+        scopes: [Scopes.USERINFO_PROFILE, Scopes.USERINFO_EMAIL],
         storageKey: "tokenResponsesProfiles",
+        getUserEmail: async function(tokenResponse, sendOAuthRequest) {
+            const data = await sendOAuthRequest({
+                tokenResponse: tokenResponse,
+                url: "https://www.googleapis.com/oauth2/v2/userinfo"
+            });
+            return {userEmail: data.email};
+        }
     });
 }
 
@@ -2753,7 +2763,6 @@ async function sendMessageToBG(command, params, stringifyParams = false) {
         }
         const response = await chrome.runtime.sendMessage({command: command, params: params, stringifyParams: stringifyParams});
         if (response?.error) {
-            console.log("error2", response);
             const errorOptions = {};
             if (response.error.cause) {
                 errorOptions.cause = response.error.cause;
@@ -2762,7 +2771,6 @@ async function sendMessageToBG(command, params, stringifyParams = false) {
             if (response.error.message) { // recreate errorobj
                 const errorObj = Error(response.error.message, errorOptions);
                 copyObj(response.error, errorObj);
-                console.error("recreate error obj", errorObj)
                 throw errorObj;
             } else {
                 throw Error(response.error, errorOptions);
@@ -2937,7 +2945,7 @@ async function retrieveAccounts(storageKey = "accounts") {
         const accountObj = new Account();
         copyObj(account, accountObj);
 
-        accountObj.init({
+        await accountObj.init({
             accountNumber:  account.id,
             email:          account.email
         });
@@ -3019,53 +3027,6 @@ async function isAnAccountCheckingSpam() {
 
 async function hasGmailHostPermission() {
     return chrome.permissions.contains({origins: [Origins.GMAIL]});
-}
-
-// gathers info useful for diagnosing the Edge "appears signed out" bug, only reports cookie presence/expiration, never raw values
-async function debugSignInInfo() {
-    await initMisc();
-
-    const debugInfo = {
-        timestamp: new Date().toString(),
-        browser: {
-            isChrome: DetectClient.isChrome(),
-            isEdge: DetectClient.isEdge(),
-            isFirefox: DetectClient.isFirefox(),
-            userAgent: navigator.userAgent
-        },
-        accountAddingMethod: await storage.get("accountAddingMethod"),
-        hasGmailHostPermission: await hasGmailHostPermission(),
-        accounts: accounts.map(account => ({
-            id: account.id,
-            email: account.getEmail(),
-            error: account.error ? account.getError()?.niceError || account.error.toString() : null,
-            errorCode: account.errorCode
-        })),
-        cookies: {}
-    };
-
-    const cookieNamesToCheck = ["SID", "SSID", "HSID", "APISID", "SAPISID", "__Secure-1PSID", "__Secure-3PSID", "COMPASS", "OSID"];
-    for (const name of cookieNamesToCheck) {
-        try {
-            const cookie = await chrome.cookies.get({name: name, url: "https://mail.google.com"});
-            debugInfo.cookies[name] = cookie ? {present: true, expirationDate: cookie.expirationDate ? new Date(cookie.expirationDate * 1000).toString() : "session", hostOnly: cookie.hostOnly} : {present: false};
-        } catch (error) {
-            debugInfo.cookies[name] = {error: error.message};
-        }
-    }
-
-    debugInfo.gmailAtByAccount = {};
-    for (const account of accounts) {
-        try {
-            const cookie = await chrome.cookies.get({name: "GMAIL_AT", url: `https://mail.google.com/mail/u/${account.id}`});
-            debugInfo.gmailAtByAccount[account.getEmail()] = !!cookie;
-        } catch (error) {
-            debugInfo.gmailAtByAccount[account.getEmail()] = "error: " + error.message;
-        }
-    }
-
-    console.log("Sign-in debug info", debugInfo);
-    return debugInfo;
 }
 
 // best-effort attempt to force a real navigation to mail.google.com from the offscreen document, hoping it re-triggers the browser's cookie/sign-in detection (ie. the Edge bug)

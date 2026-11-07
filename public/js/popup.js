@@ -491,13 +491,16 @@ async function cacheContactsData() {
 }
 
 async function canReply(mail, dontOpenGrant) {
-    const tokenResponse = await oAuthForEmails.findTokenResponse(mail.account.getEmail());
-    if (tokenResponse) {
+    try {
+        await oAuthForEmails.ensureTokenForEmail(mail.account.getEmail());
         return true;
-    } else {
-        if (!dontOpenGrant) {
-            openUrl(`grant-access.html?email=${encodeURIComponent(mail.account.getEmail())}`);
+    } catch (error) {
+        if (!dontOpenGrant && error.authRequired) {
+            openUrl("options.html?highlight=addAccount#accounts");
+        } else if (!dontOpenGrant) {
+            showError(error);
         }
+        return false;
     }
 }
 
@@ -535,7 +538,7 @@ function executeMailAction(mail, action, params = {}) {
     params.mail = mail;
     params.action = action;
 
-	return new Promise((resolve, reject) => {
+	const actionPromise = new Promise((resolve, reject) => {
 		const $mail = getMailNode(params.mail);
 
         function syncLabelsForPopupMail() {
@@ -604,11 +607,16 @@ function executeMailAction(mail, action, params = {}) {
         sendMessageToBG("mailAction", params, true).then(response => {
 			syncLabelsForPopupMail();
 			syncLabelsForMailListNode();
-			resolve(response);
-            if (response?.mustGrantAccess) {
-                // for firefox
-                closeWindow();
+
+            if (params.maybeHide) {
+                if (params.keepInInboxAsRead) {
+                    $mail.classList.remove("unread");
+                    updateUnreadCount(-1, $mail);
+                } else {
+                    hideMail($mail, params.autoAdvance);
+                }
             }
+			resolve(response);
 		}).catch(async error => {
             console.error("mailaction error", error);
 			let errorStr;
@@ -624,7 +632,10 @@ function executeMailAction(mail, action, params = {}) {
             
             clearCloseWindowTimeout(true);
             
-            if (error.cause?.spreauthUrl) {
+            if (error.authRequired) {
+                showError("Google account access is required. Add the account again in Settings.");
+                openUrl("options.html?highlight=addAccount#accounts");
+            } else if (error.cause?.spreauthUrl) {
                 hideToast();
                 await openDialog(error.message, {
                     buttons: [{
@@ -636,23 +647,17 @@ function executeMailAction(mail, action, params = {}) {
                     }]
                 });
             } else {
-                if (params.rejectOnError) {
-                    reject(error);
-                } else {
-                    showError(errorStr);
-                }
+                showError(errorStr);
             }
-		});
-        
-        if (params.maybeHide) {
-            if (params.keepInInboxAsRead) {
-                $mail.classList.remove("unread");
-                updateUnreadCount(-1, $mail);
+            if (params.rejectOnError) {
+                reject(error);
             } else {
-                hideMail($mail, params.autoAdvance);
+                resolve();
             }
-        }
+        });
 	});
+    actionPromise.catch(() => {});
+    return actionPromise;
 }
 
 function executeMailActionAndHide(mail, action, params = {}) {
@@ -1213,18 +1218,20 @@ function openMoveLabelDialog(mail, params = {}) {
                 const actionPromise = hideAfterMove
                     ? executeMailActionAndHide(mail, "moveLabel", {
                         autoAdvance: params.autoAdvance,
+                        rejectOnError: true,
                         actionParams: {newLabel: labelObj.id}
                     })
-                    : executeMailAction(mail, "moveLabel", {actionParams: {newLabel: labelObj.id}});
+                    : executeMailAction(mail, "moveLabel", {rejectOnError: true, actionParams: {newLabel: labelObj.id}});
 
                 actionPromise.then(() => {
                     showToast("Moved to " + labelObj.name);
                     if (params.onMoved) {
                         params.onMoved();
                     }
+                    byId("change-move-dialog").close();
+                }).catch(() => {
+                    // executeMailAction already displayed the actionable error.
                 });
-
-                byId("change-move-dialog").close();
             });
             $label.querySelector(".labelText").textContent = labelObj.name;
         });
@@ -1268,14 +1275,18 @@ function openChangeLabelsDialog(mail, params = {}) {
                 };
 
                 if (e.target.checked) {
-                    executeMailAction(mail, "applyLabel", {actionParams: labelObj.id}).then(() => {
+                    executeMailAction(mail, "applyLabel", {rejectOnError: true, actionParams: labelObj.id}).then(() => {
                         showToast(getMessage("labelAdded"));
                         onLabelActionComplete();
+                    }).catch(() => {
+                        e.target.checked = false;
                     });
                 } else {
-                    executeMailAction(mail, "removeLabel", {actionParams: labelObj.id}).then(() => {
+                    executeMailAction(mail, "removeLabel", {rejectOnError: true, actionParams: labelObj.id}).then(() => {
                         showToast(getMessage("labelRemoved"));
                         onLabelActionComplete();
+                    }).catch(() => {
+                        e.target.checked = true;
                     });
                 }
             });
@@ -3449,10 +3460,10 @@ function updateOpenEmailLabels() {
 		}
 
 		onClick($label.querySelector(".removeLabel"), function() {
-            executeMailAction(mail, "removeLabel", {actionParams: labelObj.id}).then(() => {
+			executeMailAction(mail, "removeLabel", {actionParams: labelObj.id}).then(() => {
 				showToast(getMessage("labelRemoved"));
 				updateOpenEmailLabels();
-			});
+			}).catch(() => {});
 		});
 
         labelsFragment.append($label);
@@ -4837,6 +4848,9 @@ function showUndo(params) {
                         hideLoading();
                         resolve();
                     });
+                }).catch(error => {
+                    hideSpinner();
+                    reject(error);
                 });
                 hideToast("undo-toast");
             }

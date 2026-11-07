@@ -149,25 +149,12 @@ class Mail {
         this.moveLabel = async (params) => {
             console.log("move label", that.labels);
             if (that.labels.length) {
-                // find "possibly" inbox label: archive it first and then label it										   
-                let emailMightBeInInbox = that.labels.some(label => {
-                    console.log("label: ", label);
-                    if (isSystemLabel(label)) { // possibly inbox email
-                        console.log("system label: ", label);
-                        return true;
-                    }
+                return that.account.executeMailAction({
+                    mail: that,
+                    action: MailAction.MOVE_LABEL,
+                    label: getGmailAPILabelId(params.newLabel),
+                    instantlyUpdatedCount: params.instantlyUpdatedCount
                 });
-
-                if (emailMightBeInInbox) {
-                    await that.archive({ignoreMarkAsRead: true});
-                } else if (that.labels.length == 1) { // if only 1 label (and not possibly in inbox) then remove it and apply new label
-                    await that.removeLabel(that.labels.first());
-                }
-                await that.applyLabel(params.newLabel);
-                
-                if (await storage.get("movingMarksAsRead")) {
-                    await that.markAsRead(params);
-                }
             } else {
                 const error = "no labels for email";
                 logError(error);

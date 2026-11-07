@@ -326,7 +326,7 @@ async function initPage(tabName) {
                     byId("moveIntoActionCenter").dispatchEvent(new Event('change'));
                 }
             });
-            
+
 			onClick("#runInBackground", function (e) {
                 if (e.target.checked) {
                     if (DetectClient.isMac()) {
@@ -879,7 +879,7 @@ async function initPage(tabName) {
 			onClick("#testOutPopupWindow", function() {
 				openTabOrPopup({url:"https://mail.google.com?view=cm&fs=1&tf=1", name:"test", testingOnly:true});
 			});
-            
+
 			function reinitContextMenu() {
 				console.log("reinitContextMenu");
 				clearTimeout(window.initQuickContactContextMenuTimeout);
@@ -960,33 +960,6 @@ async function initPage(tabName) {
 			
 			initDisplayForAccountAddingMethod();
 			
-            addEventListeners("[name='accountAddingMethod']", "change", async function(e) {
-                await waitForStorageSync();
-                const accountAddingMethod = await storage.get("accountAddingMethod");
-
-                if (accountAddingMethod == "oauth") {
-                    await sendMessageToBG("switchToOauth");
-                    await initAllAccounts();
-                } else {
-                    await maybePromptForHostPermissions();
-                }
-
-				await resetSettings(accounts);
-				await Promise.allSettled([pollAndLoad({showNotification: false, refresh: true})]);
-
-                // might have added hybrid accounts from auto-detect and that we don't watch, so now after switching to oauth we need to watch them
-                if (accountAddingMethod == "oauth" && await storage.get("poll") == "realtime") {
-                    for (const account of accounts) {
-                        if (!await account.isBeingWatched()) {
-                            await account.enablePushNotifications();
-                        }
-                    }
-                }
-
-				await initDisplayForAccountAddingMethod();
-                sendMessageToBG("restartCheckEmailTimer", true);
-			});
-			
             // add this manually because it doesn't have a storage attribute to auto initiate previous value
             byId("pollingInterval").addEventListener("click", function(e) {
                 e.target.dataset.previousValue = e.target.value;
@@ -996,12 +969,7 @@ async function initPage(tabName) {
 				const pollingInterval = e.target.value;
                 if (pollingInterval == "realtime" && !supportsRealtime()) {
 					niceAlert("Not available with this browser");
-				} else if (getSelectedRadioValue("accountAddingMethod") == "autoDetect" && pollingInterval == "realtime") {
-					e.preventDefault();
-                    e.target.value = e.target.dataset.previousValue;
-					highlightAddAccount();
-					niceAlert(getMessage("switchToAddAccounts"));
-				} else {
+                } else {
 					const previousPollingInterval = await calculatePollingInterval(accounts)
 
                     try {
@@ -1044,13 +1012,7 @@ async function initPage(tabName) {
                     return;
                 }
 
-                // already added an account (assuming chrome profile) so go directly to google accounts prompt
-                let tokenResponse;
-				if (supportsChromeSignIn() && !accounts?.length) {
-                    tokenResponse = await openPermissionsDialog();
-				} else {
-					tokenResponse = await requestPermission({ useGoogleAccountsSignIn: true });
-				}
+                const tokenResponse = await requestPermission({ useGoogleAccountsSignIn: true });
 
                 if (!tokenResponse) {
                     return;
@@ -1058,17 +1020,22 @@ async function initPage(tabName) {
 
                 showLoading();
 
-                const response = await sendMessageToBG("addAccountViaOauth", {tokenResponse: tokenResponse});
-                await initAllAccounts();
-        
-                if (response?.syncSignInIdError) {
-                    niceAlert("Could not determine the sign in order, so assuming " + accounts.length);
-                }
-        
-                loadAccountsOptions({ selectedEmail: tokenResponse.userEmail });
-                initDisplayForAccountAddingMethod();
+                try {
+                    const response = await sendMessageToBG("addAccountViaOauth", {tokenResponse: tokenResponse});
+                    await initAllAccounts();
 
-                hideLoading();
+                    if (response?.syncSignInIdError) {
+                        niceAlert("Could not determine the sign in order, so assuming " + accounts.length);
+                    }
+
+                    loadAccountsOptions({ selectedEmail: tokenResponse.userEmail });
+                    initDisplayForAccountAddingMethod();
+                } catch (error) {
+                    console.error(error);
+                    niceAlert(error.message || String(error));
+                } finally {
+                    hideLoading();
+                }
 			});
 
 			onClick("#syncSignInOrder", function () {
@@ -1209,7 +1176,7 @@ async function initPage(tabName) {
                     timeSpent22 = (end2-begin2)/1000+"secs";
     
                     begin3 = Date.now();
-                    accountObj.init({
+                    await accountObj.init({
                         accountNumber:  account.id,
                         email:          account.email
                     });
@@ -1299,37 +1266,28 @@ async function initPage(tabName) {
             });
 
             onClick("#revokeAllAccess", async () => {
-                if (await storage.get("accountAddingMethod") == "autoDetect") {
-                    const response = await sendMessageToBG("removeAllAccountsAccess");
-            
-                    if (response?.error) {
-                        niceAlert("Problem: " + response?.error);
-                    } else {
-                        niceAlert("Done. The auto-detect mode uses default access to mail.google.com when you installed the extension. Therefore you would have to remove the extension to complete this task.");
-                    }
-                } else {
-                    openDialog("This will revoke access to all accounts. You could instead uncheck the accounts in the Accounts section.", {
-                        cancel: true,
-                        buttons: [{
-                            label: getMessage("continue"),
-                            primary: true,
-                            onClick: async dialog => {
-                                dialog.close();
-                                showLoading();
-        
-                                const response = await sendMessageToBG("revokeAllAccessTokens");
-                                await initAllAccounts();
-                        
-                                if (response?.error) {
-                                    niceAlert("Problem: " + response?.error);
-                                } else {
-                                    pollAndLoad({showNotification: false});
-                                    niceAlert("Done");
-                                }
+                openDialog("This will revoke access to all accounts. You could instead uncheck the accounts in the Accounts section.", {
+                    cancel: true,
+                    buttons: [{
+                        label: getMessage("continue"),
+                        primary: true,
+                        onClick: async dialog => {
+                            dialog.close();
+                            showLoading();
+
+                            const response = await sendMessageToBG("revokeAllAccessTokens");
+                            await initAllAccounts();
+                            await pollAndLoad({showNotification: false});
+                            hideLoading();
+
+                            if (response.failures?.length) {
+                                niceAlert(`Local access was removed, but ${response.failures.length} Google token(s) could not be revoked remotely.`);
+                            } else {
+                                niceAlert("Done");
                             }
-                        }]
-                    });
-                }
+                        }
+                    }]
+                });
             });
 
             onClick("#resetSettings", async () => {
@@ -1343,58 +1301,6 @@ async function initPage(tabName) {
 
             onClick("#reload-extension", async () => {
                 chrome.runtime.reload();
-            });
-
-            onClick("#debugSignInIssue", async () => {
-                showLoading();
-                try {
-                    const debugInfo = await sendMessageToBG("debugSignInInfo");
-                    hideLoading();
-
-                    const debugInfoText = JSON.stringify(debugInfo, null, 2);
-
-                    const pre = document.createElement("pre");
-                    pre.style.cssText = "white-space:pre-wrap;word-break:break-word;text-align:left;font-size:12px;max-height:60vh;overflow:auto";
-                    pre.textContent = debugInfoText;
-
-                    openDialog(pre, {
-                        title: "Sign-in debug info (also logged to the background service worker console)",
-                        closeButton: true,
-                        modal: false,
-                        buttons: [{
-                            label: "Copy to clipboard",
-                            icon: "content-copy",
-                            onClick: () => {
-                                navigator.clipboard.writeText(debugInfoText);
-                                showToast(getMessage("done"));
-                            }
-                        }]
-                    });
-                } catch (error) {
-                    hideLoading();
-                    niceAlert("Problem gathering debug info: " + error);
-                }
-            });
-
-            onClick("#reinitGmailSignIn", async () => {
-                showLoading();
-                try {
-                    const response = await sendMessageToBG("reinitGmailSignInViaOffscreen");
-                    hideLoading();
-
-                    if (response?.loaded) {
-                        await initAllAccounts();
-                        pollAndLoad({showNotification: false});
-                        niceAlert("mail.google.com was loaded in the background (offscreen document). Check the Accounts section or popup to see if sign-in was detected.");
-                    } else if (response?.timedOut) {
-                        niceAlert("Timed out waiting for mail.google.com to load in the offscreen document.");
-                    } else {
-                        niceAlert("Could not load mail.google.com in the offscreen document.");
-                    }
-                } catch (error) {
-                    hideLoading();
-                    niceAlert("Problem: " + error);
-                }
             });
 
 			onClick("#saveSyncOptions", function (event) {
@@ -2253,20 +2159,6 @@ function getAccountByNode(node) {
 	return getAccountByEmail(email, true);
 }
 
-async function requestGmailHostPermissions() {
-    const granted = await chrome.permissions.request({
-        origins: [Origins.GMAIL]
-    });
-
-    if (granted) {
-        hide("#grant-host-permission");
-        return granted;
-    } else {
-        niceAlert("That's OK, you can try the Add Account option in the Accounts tab.");
-        highlightAddAccount();
-    }
-}
-
 async function loadAccountsOptions(loadAccountsParams = {}) {
 	console.log("loadAccountsOptions", loadAccountsParams);
 	let allAccounts = accounts;
@@ -2276,10 +2168,6 @@ async function loadAccountsOptions(loadAccountsParams = {}) {
 	// only do this if accounts detected or oauth because or we leave the signInToYourAccount message in the dropdown
 	if (allAccounts.length || await storage.get("accountAddingMethod") == "oauth") {
 		emptyNode($monitorLabels);
-	}
-	
-	if (await storage.get("accountAddingMethod") == "autoDetect") {
-		allAccounts = allAccounts.concat(ignoredAccounts);
 	}
 	
 	if (allAccounts.length) {
@@ -2315,11 +2203,7 @@ async function loadAccountsOptions(loadAccountsParams = {}) {
         if (await account.getSetting("conversationView")) {
             accountItem.querySelector(".conversationView").setAttribute("enabled", "");
         }
-        if (await storage.get("accountAddingMethod") == "autoDetect" && await account.getSetting("ignore")) {
-            accountItem.setAttribute("ignore", "");
-        } else {
-            accountItem.querySelector(".ignoreAccount").checked = true;
-        }
+        accountItem.querySelector(".ignoreAccount").checked = true;
         
         if (account.error) {
             accountItem.classList.add("has-error");
@@ -2420,29 +2304,7 @@ async function loadAccountsOptions(loadAccountsParams = {}) {
         });
     }
 
-    onClickReplace("#grant-host-permission", async () => {
-        if (await requestGmailHostPermissions()) {
-            await pollAndLoad({showNotification: false, refresh: true});
-        }
-    });
-    
-    if (await storage.get("accountAddingMethod") == "autoDetect") {
-        if (await hasGmailHostPermission()) {
-            if (allAccounts.length == 0 || (lastError && lastErrorCode != JError.CANNOT_ENSURE_MAIN_AND_INBOX_UNREAD)) {
-                hide("#grant-host-permission");
-                show("#accountErrorButtons");
-            } else {
-                hide("#grant-host-permission");
-                hide("#accountErrorButtons");
-            }
-        } else {
-            show("#grant-host-permission");
-            hide("#accountErrorButtons");
-        }
-    } else {
-        hide("#grant-host-permission");
-        hide("#accountErrorButtons");
-    }
+    hide("#accountErrorButtons");
     
     if (lastError) {
         showError(lastError);
@@ -2471,19 +2333,9 @@ async function loadAccountsOptions(loadAccountsParams = {}) {
                     const account = getAccountByNode(event.target);
                 
                     if (account) {
-                        if (event.target.checked) {
-                            await account.saveSetting("ignore", false);
-                            event.target.closest("j-item").removeAttribute("ignore");
-                            sendMessageToBG("pollAccounts", {showNotification : true});
-                        } else {
-                            if (await storage.get("accountAddingMethod") == "autoDetect") {
-                                await account.saveSetting("ignore", true);
-                                event.target.closest("j-item").setAttribute("ignore", "");
-                                sendMessageToBG("pollAccounts", {showNotification : true});
-                            } else {
-                                await sendMessageToBG("accountAction", {account: account, action: "remove"}, true);
-                                pollAndLoad({showNotification:false});
-                            }
+                        if (!event.target.checked) {
+                            await sendMessageToBG("accountAction", {account: account, action: "remove"}, true);
+                            pollAndLoad({showNotification:false});
                         }
                     } else {
                         niceAlert("Could not find account! Click OK to refresh").then(() => {
@@ -2917,26 +2769,13 @@ async function initPopupWindowOptions(value) {
 }
 
 function highlightAddAccount() {
-    const $accountAddingMethod = byId("accountAddingMethodWrapper");
+    const $addAccount = byId("addAccount");
 
-    if ($accountAddingMethod) {
-        $accountAddingMethod.classList.add("highlight");
+    if ($addAccount) {
+        $addAccount.classList.add("highlight");
         setTimeout(() => {
-            $accountAddingMethod.classList.remove("highlight");
+            $addAccount.classList.remove("highlight");
         }, seconds(3));
-    }
-}
-
-async function maybePromptForHostPermissions() {
-    if (!await hasGmailHostPermission()) {
-        const response = await openHostPermissionDialog();
-        if (response == "ok") {
-            const granted = await requestGmailHostPermissions();
-            if (granted) {
-                niceAlert(`${getMessage("emailAccounts")}: ${accounts.length}. You can customize their settings in the Accounts tab.`);
-            }
-            return granted;
-        }
     }
 }
 
@@ -2971,13 +2810,6 @@ async function maybePromptForHostPermissions() {
     
     donationClickedFlagForPreventDefaults = await storage.get("donationClicked");
 
-    // display grant access host permissions unless the user is already on the accounts page
-    if (await storage.get("accountAddingMethod") == "autoDetect" && !location.href.includes("#accounts")) {
-        if (await maybePromptForHostPermissions()) {
-            pollAndLoad({showNotification: false, refresh: true});
-        }
-    }
-    
     // Must be loaded outside of tab inits because this is used for Notification and Accounts tabs
     addEventListeners("#notificationSoundInputButton", "change", function () {
         var params = this._params;

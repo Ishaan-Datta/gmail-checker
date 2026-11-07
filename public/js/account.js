@@ -2569,29 +2569,7 @@ function Account() {
                 throw error;
             }
         } else { // oauth submit
-
-            if (accountAddingMethod == "autoDetect" && oauthOnlyActions) {
-                try {
-                    const data = await oAuthForEmails.send({
-                        userEmail: email,
-                        type: "GET",
-                        url: `${GmailAPI.URL}messages/${params.mail.id}?format=metadata`,
-                    });
-
-                    setHeadersToMailObject(data.payload.headers, params.mail);
-                    params.mail.threadId = data.threadId;
-                } catch (error) {
-                    console.error("executeMailAction: ", error);
-                    if (error.message == JError.NO_TOKEN_FOR_EMAIL || error.code == ErrorCodes.BAD_REQUEST || error.code == ErrorCodes.UNAUTHORIZED) {
-                        openUrl(`grant-access.html?email=${encodeURIComponent(that.getEmail())}`);
-                        return {
-                            mustGrantAccess: true
-                        };
-                    } else {
-                        throw error;
-                    }
-                }
-            }
+            await oAuthForEmails.ensureTokenForEmail(email);
 
             var promise;
             
@@ -2644,7 +2622,33 @@ function Account() {
 
                 const executeResponseParams = await executeGmailAPIAction(params);
                 var foundIndex = params.mail.labels.indexOf(params.label);
-                params.mail.labels.splice(foundIndex, 1);
+                if (foundIndex != -1) {
+                    params.mail.labels.splice(foundIndex, 1);
+                }
+                promise = Promise.resolve(executeResponseParams);
+            } else if (params.action == MailAction.MOVE_LABEL) {
+                const removeLabelIds = [];
+                const hasSystemLabel = params.mail.labels.some(label => isSystemLabel(label));
+                if (hasSystemLabel) {
+                    removeLabelIds.push(GmailAPI.labels.INBOX);
+                } else if (params.mail.labels.length == 1) {
+                    removeLabelIds.push(getGmailAPILabelId(params.mail.labels.first()));
+                }
+                if (await storage.get("movingMarksAsRead")) {
+                    removeLabelIds.push(GmailAPI.labels.UNREAD);
+                }
+
+                const destinationLabel = getGmailAPILabelId(params.label);
+                params.data = {
+                    addLabelIds: [destinationLabel],
+                    removeLabelIds: [...new Set(removeLabelIds)].filter(label => label != destinationLabel)
+                };
+                const executeResponseParams = await executeGmailAPIAction(params);
+                params.mail.labels = params.mail.labels
+                    .filter(label => !params.data.removeLabelIds.includes(getGmailAPILabelId(label)));
+                if (!params.mail.labels.includes(destinationLabel)) {
+                    params.mail.labels.push(destinationLabel);
+                }
                 promise = Promise.resolve(executeResponseParams);
             } else if (params.action == MailAction.STAR) {
                 params.data = {addLabelIds:[GmailAPI.labels.STARRED]};
@@ -2652,18 +2656,15 @@ function Account() {
                 params.mail.labels.push(GmailAPI.labels.STARRED);
                 promise = Promise.resolve();
             } else if (params.action == MailAction.REMOVE_STAR) {
-                // remove before complete to fix this bug https://jasonsavard.com/forum/discussion/5266/small-bug-unstar-seems-to-fail-if-you-are-too-quick-to-open-the-mail
-                // remove any star variants from the local labels array so UI updates immediately
+                // Request removal of all star variants at the API level
+                params.data = {removeLabelIds: GmailAPI.labels.STAR_VARIANTS};
+                await executeGmailAPIAction(params);
                 for (const starLabel of GmailAPI.labels.STAR_VARIANTS) {
                     let idx;
                     while ((idx = params.mail.labels.indexOf(starLabel)) !== -1) {
                         params.mail.labels.splice(idx, 1);
                     }
                 }
-
-                // Request removal of all star variants at the API level
-                params.data = {removeLabelIds: GmailAPI.labels.STAR_VARIANTS};
-                await executeGmailAPIAction(params);
                 promise = Promise.resolve();
             } else if (params.action == MailAction.SEND_EMAIL) {
                 params = await generateExecuteGmailAPIActionParams(params);
@@ -2687,7 +2688,7 @@ function Account() {
                 // let's save some quota and not call .getEmails
                 let removedEmail;
                 
-                if (params.action == MailAction.MARK_AS_READ || params.action == MailAction.DELETE || params.action == MailAction.ARCHIVE || params.action == MailAction.MARK_AS_SPAM || (params.action == MailAction.REMOVE_LABEL && params.mail && params.mail.monitoredLabel == params.label)) {
+                if (params.action == MailAction.MARK_AS_READ || params.action == MailAction.DELETE || params.action == MailAction.ARCHIVE || params.action == MailAction.MARK_AS_SPAM || params.action == MailAction.MOVE_LABEL || (params.action == MailAction.REMOVE_LABEL && params.mail && params.mail.monitoredLabel == params.label)) {
                     if (that.removeMail(params.mail.id)) {
                         removedEmail = true;
                         --that.unreadCount; // account specific (not the global unreadCount)
@@ -3747,40 +3748,31 @@ function Account() {
    }
 
    this.removeAccessToken = async function() {
-        const tokenResponse = await oAuthForEmails.findTokenResponse(that.getEmail());
-        if (tokenResponse) {
-            removeCachedAuthToken(tokenResponse.access_token);
-
+        const revokedTokens = new Set();
+        for (const oauthMethod of [oAuthForEmails, oAuthForContacts, oAuthForProfiles]) {
             try {
-                await fetchJSON(`https://oauth2.googleapis.com/revoke?token=${tokenResponse.access_token}`, null, {method: "POST"});
+                const response = await oauthMethod.revokeTokenResponse({userEmail: that.getEmail()}, revokedTokens);
+                for (const failure of response.failures) {
+                    console.warn("Problem revoking token, might have been expired or already revoked", failure);
+                }
             } catch (error) {
-                 console.warn("Problem revoking token, might have been expired or already revoked", error);
+                console.warn("Problem removing token", error);
             }
         }
-
-        oAuthForEmails.removeTokenResponse({ userEmail: that.getEmail() });
    }
    
-   // for auto-detect just ignore, for oauth remove it
    this.remove = async function() {
-       if (accountAddingMethod == "autoDetect") {
-           await that.saveSetting("ignore", true);
-       } else {
-           await that.removeAccessToken();
+       await that.disablePushNotifications();
+       await that.removeAccessToken();
 
-           const foundAccount = accounts.some((account, i) => {
-               console.log("account", account.getEmail());
-               if (account.getEmail().equalsIgnoreCase(that.getEmail())) {
-                   console.log("remove:", account);
-                   account.disablePushNotifications();
-                   accounts.splice(i, 1);
-                   return true;
-               }
-           });
+       const accountIndex = accounts.findIndex(account => account.getEmail().equalsIgnoreCase(that.getEmail()));
+       const foundAccount = accountIndex != -1;
+       if (foundAccount) {
+           accounts.splice(accountIndex, 1);
+       }
 
-           if (foundAccount) {
-               await serializeAccounts(accounts);
-           }
+       if (foundAccount) {
+           await serializeAccounts(accounts);
        }
    }
    

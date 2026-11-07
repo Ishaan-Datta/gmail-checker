@@ -41,6 +41,48 @@ var at = UNDEFINED_AT;
 
 let serviceWorkerStartupTime;
 
+function serializeRuntimeError(error) {
+    const serialized = {
+        name: error?.name,
+        message: error?.message || String(error),
+        code: error?.code,
+        status: error?.status,
+        authRequired: error?.authRequired,
+        reason: error?.reason,
+        userEmail: error?.userEmail
+    };
+    if (error?.cause?.spreauthUrl) {
+        serialized.cause = {spreauthUrl: error.cause.spreauthUrl};
+    }
+    return serialized;
+}
+
+async function revokeAllAccessTokens() {
+    const oauthMethods = [oAuthForEmails, oAuthForContacts, oAuthForProfiles];
+    const failures = [];
+    const revokedTokens = new Set();
+
+    await Promise.allSettled(accounts.map(account => account.disablePushNotifications()));
+
+    for (const oauthMethod of oauthMethods) {
+        const response = await oauthMethod.revokeAllTokenResponses(revokedTokens);
+        failures.push(...response.failures);
+    }
+
+    accounts = [];
+    ignoredAccounts = [];
+    await storage.set("accounts", []);
+    await storage.set("ignoredAccounts", []);
+    await storage.set("unreadCount", 0);
+    updateBadge();
+
+    return {
+        ok: failures.length == 0,
+        revoked: revokedTokens.size,
+        failures: failures
+    };
+}
+
 const storagePromise = storage.init("startup");
 storagePromise.catch(error => {
 	globalThis.settingsError = true;
@@ -2236,6 +2278,9 @@ chrome.runtime.onMessage.addListener(/* DONT USE ASYNC HERE because of return tr
                     console.error(error);
                     sendResponse({error: error});
                 }
+            } else if (message.command == "revokeAllAccessTokens") {
+                await initMisc();
+                sendResponse(await revokeAllAccessTokens());
             } else if (message.command == "removeAllAccounts") {
                 await initMisc();
 
@@ -2274,47 +2319,10 @@ chrome.runtime.onMessage.addListener(/* DONT USE ASYNC HERE because of return tr
                     sendResponse(response);
                 } catch (error) {
                     console.error("mailaction error", error);
-                    const errorResponse = {
-                        error: {
-                            message: error.message,
-                            cause: error.cause
-                        }
-                    }
-                    copyObj(error, errorResponse.error);
-                    sendResponse(errorResponse);
+                    sendResponse({error: serializeRuntimeError(error)});
                 }
             } else if (message.command == "cancelReply") {
                 clearTimeout(globalThis.replyingTimeout);
-            } else if (message.command == "switchToOauth") {
-                await initMisc();
-                // filter out accounts that have no token (we're probably never granted access)
-                const filteredAccounts = [];
-                for (const account of accounts) {
-                    const tokenResponse = await oAuthForEmails.findTokenResponse(account.getEmail());
-                    if (tokenResponse) {
-                        account.setAccountAddingMethod("oauth");
-                        filteredAccounts.push(account);
-                    }
-                }
-                console.log("filtered", filteredAccounts);
-                accounts = filteredAccounts;
-                await serializeAccounts(accounts);
-                sendResponse();
-            } else if (message.command == "initOauthHybridAccount") {
-                await initMisc();
-
-                // only add if it doesn't already exist
-                const tokenResponse = message.params.tokenResponse;
-                let account = getAccountByEmail(tokenResponse.userEmail);
-
-                try {
-                    await account.fetchSendAs();
-                } catch (error) {
-                    // log but ignore error
-                    console.error(error)
-                }
-
-                sendResponse();
             } else if (message.command == "addAccountViaOauth") {
                 await initMisc();
                 await initAllAccounts(); // make sure not to add duplicate accounts
@@ -2322,14 +2330,15 @@ chrome.runtime.onMessage.addListener(/* DONT USE ASYNC HERE because of return tr
                 // only add if it doesn't already exist
                 const tokenResponse = message.params.tokenResponse;
                 let account = getAccountByEmail(tokenResponse.userEmail);
+                const newAccount = !account;
                 if (!account) {
                     console.log("new account");
                     account = new Account();
-                    account.init({
+                    await account.init({
+                        accountNumber: accounts.length,
                         email: tokenResponse.userEmail,
                     });
                     await resetSettings([account]);
-                    accounts.push(account);
                 }
 
                 try {
@@ -2345,8 +2354,12 @@ chrome.runtime.onMessage.addListener(/* DONT USE ASYNC HERE because of return tr
                     await account.syncSignInId();
                 } catch (error) {
                     console.warn("Sign in order error", error);
-                    account.setAccountId(accounts.length - 1);
+                    account.setAccountId(newAccount ? accounts.length : accounts.indexOf(account));
                     syncSignInIdError = error;
+                }
+                if (newAccount) {
+                    accounts.push(account);
+                    await serializeAccounts(accounts);
                 }
                 await mailUpdate();
 
@@ -2386,12 +2399,6 @@ chrome.runtime.onMessage.addListener(/* DONT USE ASYNC HERE because of return tr
             } else if (message.command == "firestore-message") {
                 onRealtimeMessageReceived(message.data, "firebase");
                 sendResponse();
-            } else if (message.command == "unread-count-change-gmail-ui") {
-                console.log("🔔 Unread count changed in bg:", new Date(), message.unreadCount);
-                if (await storage.get("accountAddingMethod") == "autoDetect" && parseInt(await storage.get("poll")) <= 30000) {
-                    checkEmails("unread-count-change-gmail-ui");
-                }
-                sendResponse();
             } else if (typeof globalThis[message.command] == "function") { // map fn string names directly to calling their fn
                 console.log("onMessage: " + message.command);
                 const response = await globalThis[message.command](message.params);
@@ -2403,18 +2410,7 @@ chrome.runtime.onMessage.addListener(/* DONT USE ASYNC HERE because of return tr
             }
         } catch (error) {
             console.error(error);
-            if (error.message) {
-                sendResponse({
-                    error: {
-                        message: error.message,
-                        cause: error.cause
-                    }
-                });
-            } else {
-                sendResponse({
-                    error: error.message || error
-                });
-            }
+            sendResponse({error: serializeRuntimeError(error)});
         }
     })();
 
@@ -2616,31 +2612,6 @@ async function init(source) {
 
         initAutomaticRestart();
 
-        chrome.scripting.registerContentScripts([{
-            id: ContentScriptIds.GMAIL_UNREAD_COUNT_SCRIPT.id,
-            matches: [ContentScriptIds.GMAIL_UNREAD_COUNT_SCRIPT.host],
-            js: [ContentScriptIds.GMAIL_UNREAD_COUNT_SCRIPT.js]
-        }]).catch(error => {
-            console.warn("Error registering content script: " + error);
-        });
-
-        for (const tab of await chrome.tabs.query({url: ContentScriptIds.GMAIL_UNREAD_COUNT_SCRIPT.host})) {
-            try {
-                await chrome.scripting.executeScript({
-                    target: {tabId: tab.id},
-                    files: [ContentScriptIds.GMAIL_UNREAD_COUNT_SCRIPT.js],
-                });
-            } catch (error) {
-                console.warn("error in executescript: " + error);
-            }
-        }
-
-
-        // Dynamic content script registrations survive extension updates.
-        await chrome.scripting.unregisterContentScripts({ids: ["gmailComposerScript"]}).catch(() => {});
-        for (const tab of await chrome.tabs.query({url: "https://mail.google.com/mail/u/*"})) {
-            chrome.tabs.sendMessage(tab.id, {command: "removeAICompose"}).catch(() => {});
-        }
 	}).catch(error => {
         console.error("init error", error);
 		if (!globalThis.settingsError) {
@@ -2703,7 +2674,7 @@ async function initMailAccount(params) {
     // when using auto-detect use the accountnumber and eventually the email will get populated with the fetch
     // when using oauth use the email passed in here to fetch the appropriate data
     const account = new Account();
-    account.init({
+    await account.init({
         accountNumber: params.accountNumber,
         email: email
     });
