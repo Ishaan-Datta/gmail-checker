@@ -1,29 +1,200 @@
 <!DOCTYPE html>
-<html>
+<html lang="en">
 <head>
   	<title>Checker Plus for Gmail - Options</title>
   	<meta http-equiv="Content-Type" content="text/html; charset=utf-8"/>
+    <meta name="viewport" content="width=device-width, initial-scale=1">
 
     <link rel="stylesheet" href="css/jdom.css">
 
 	<style>
         :root {
-            --header-bg-color: #d23f31;
-            --gap: 30px;
+            --gap: 16px;
         }
 
-		body {
-            font-size: 16px;
-            overflow-y: scroll;
+        .settings-page {
+            display: flex;
+            flex-direction: column;
+            min-height: 100vh;
+        }
+
+        .settings-page .site-header {
+            padding-inline: clamp(14px, 3vw, 30px);
+        }
+
+        .settings-page .header-content {
+            max-width: 84rem;
+            margin-inline: auto;
+            justify-content: space-between;
+        }
+
+        .settings-page .utility-items {
+            flex: 0 1 16rem;
+            min-width: 0;
+        }
+
+        .settings-layout {
+            display: grid;
+            flex: 1;
+            grid-template-columns: clamp(10.5rem, 22vw, 14rem) minmax(0, 1fr);
+            width: 100%;
+            max-width: 84rem;
+            margin-inline: auto;
+        }
+
+        .settings-rail {
+            background-color: var(--bg-light-color);
+            border-inline-end: 1px solid var(--border-color);
+        }
+
+        .settings-rail-content {
+            position: sticky;
+            inset-block-start: 53px;
+            padding: 22px 12px;
+        }
+
+        .settings-rail h1 {
+            margin: 0 7px 14px;
+            font-size: 1.2rem;
+            font-weight: 650;
+            letter-spacing: -.035em;
+        }
+
+        .settings-rail .secondary-nav {
+            margin: 0;
+        }
+
+        .settings-rail .secondary-nav ul {
+            display: grid;
+            margin: 0;
+            padding: 0;
+            gap: 3px;
+        }
+
+        .settings-rail .secondary-nav li {
+            list-style: none;
+            white-space: normal;
+        }
+
+        .settings-rail .secondary-nav li a {
+            display: flex;
+            align-items: center;
+            gap: 8px;
+            padding: 7px 8px;
+            border: 1px solid transparent;
+            border-radius: var(--control-radius);
+            color: var(--muted-color);
+            font-size: 0.875rem;
+            text-decoration: none;
+        }
+
+        .settings-rail .secondary-nav li a:hover {
+            background-color: var(--bg-light-color-hover);
+            color: var(--text-color);
+        }
+
+        .settings-rail .secondary-nav li.selected a {
+            border-color: var(--border-color);
+            background-color: var(--surface-color);
+            color: var(--text-color);
+            font-weight: 650;
+        }
+
+        .settings-rail .secondary-nav j-icon {
+            --icon-padding: 0;
+            --icon-size: 17px;
+            flex: 0 0 auto;
+        }
+
+        .settings-content {
+            width: 100%;
+            max-width: 68rem;
+            box-sizing: border-box;
+            padding: clamp(18px, 4vw, 44px);
+        }
+
+        #settings-section-title {
+            margin: 0 0 16px;
+            font-size: clamp(1.6rem, 4vw, 2.1rem);
+            line-height: 1.12;
+            font-weight: 650;
+            letter-spacing: -.045em;
+        }
+
+        .settings-content .page {
+            gap: 12px;
+        }
+
+        .settings-content .page > *,
+        .settings-content .page fieldset {
+            max-width: 100%;
+            min-width: 0;
+            box-sizing: border-box;
+        }
+
+        .settings-content .page fieldset {
+            flex-wrap: wrap;
+            row-gap: 10px;
+        }
+
+        .settings-content .page > fieldset {
+            width: 100%;
+        }
+
+        .settings-content .page label:has(> input:is([type="checkbox"], [type="radio"])) {
+            min-height: 31px;
+        }
+
+        .settings-content .page input[type="checkbox"]:not(.ignoreAccount, .monitoredLabelCheckbox, #checkerPlusButtons input) {
+            appearance: none;
+            flex: 0 0 auto;
+            width: 32px;
+            height: 18px;
+            margin-block: 0;
+            border: 1px solid var(--border-color);
+            border-radius: 10px;
+            background: radial-gradient(circle at 7px 50%, var(--muted-color) 4px, transparent 4.5px) var(--bg-light-color);
+        }
+
+        .settings-content .page input[type="checkbox"]:not(.ignoreAccount, .monitoredLabelCheckbox, #checkerPlusButtons input):checked {
+            border-color: var(--button-primary);
+            background: radial-gradient(circle at calc(100% - 7px) 50%, var(--button-primary-ink) 4px, transparent 4.5px) var(--button-primary);
+        }
+
+        .settings-content .page input[type="checkbox"]:disabled {
+            cursor: default;
+        }
+
+        .settings-content input[type="range"] {
+            max-width: min(100%, 8rem);
+        }
+
+        @media (max-width: 760px) {
+            .settings-layout {
+                grid-template-columns: minmax(0, 1fr);
+                grid-template-rows: auto 1fr;
+            }
+            .settings-rail {border-inline-end: 0; border-block-end: 1px solid var(--border-color)}
+            .settings-rail-content {position: static; padding: 12px 14px}
+            .settings-rail h1 {margin-block-end: 8px}
+            .settings-rail .secondary-nav ul {display: flex; flex-wrap: wrap}
+        }
+
+        @media (max-width: 480px) {
+            .settings-page .site-header {position: relative}
+            .settings-page .header-content {flex-wrap: wrap; gap: 8px}
+            .settings-page .utility-items {flex: 1 1 100%}
+            #quickComposeWrapper j-input {margin-inline: 0 !important}
         }
 
         fieldset {
-            margin-block: 15px;
+            margin: 0 0 5px;
+            padding: 12px;
         }
 
         select,
         .defaultSoundOptionWrapper { /* .defaultSoundOptionWrapper only there to fix FOUC  */
-            width: 200px;
+            width: min(200px, 100%);
         }
 
         .col-gap {
@@ -61,11 +232,11 @@
         }
 		
 		.sliders {
-            color:gray;
-            font-size:0.8em;
+            color: var(--muted-color);
+            font-size: 0.875em;
         }
 		
-		.quote {color:gray}
+		.quote {color: var(--muted-color)}
 
         #generalPage label:has(select) {
             margin-block: 15px;
@@ -93,8 +264,8 @@
 		[mustDonate]:hover {opacity:1}
 		
 		.highlight {
-            outline: 4px solid red;
-            border-radius: 5px;
+            outline: 2px solid var(--focus-visible-color);
+            border-radius: var(--control-radius);
             transition: outline 0.5s ease-in-out;
         }
 		
@@ -109,10 +280,15 @@
             max-width: 150px;
         }
 
-		#accountsAndLabels {margin:30px 0}
+        #accountsAndLabels {margin: 14px 0}
+        .account-settings {width: 100%}
+        .account-settings .card > :first-child {flex-wrap: wrap}
+        .account-settings .email {overflow-wrap: anywhere}
+        #accountsList j-item > .layout {min-width: 0; flex-wrap: wrap}
+        #accountsList j-item + j-item {border-block-start: 1px solid var(--border-color)}
 		
 		.accountError {
-            color:red !important;
+            color: var(--error-color) !important;
         }
 
         #accountsList j-item.has-error {
@@ -190,12 +366,12 @@
                     overflow-x:hidden;
                     text-overflow: ellipsis;
                     white-space: nowrap;
-                    font-size:20px;
+                    font-size: 0.9375rem;
                 }
             }
         }
 
-		.monitorLabelLine .sound:focus {background:#eee}
+		.monitorLabelLine .sound:focus {background: var(--bg-light-color-hover)}
 		.importantInInbox .tab {opacity:0}
 		
         .move-icon {
@@ -209,15 +385,17 @@
 		#customButtonDialog {overflow-y:hidden}
 		
 		.keys {border-collapse: collapse;margin-top:8px;margin-right:10px}
-		.keys td {margin:0;padding:5px;border:1px solid #ddd}
+		.keys td {margin:0;padding:5px;border:1px solid var(--border-color)}
 		.keys td:first-child {font-weight:bold}
 		.keysCheckbox {margin-top:16px !important;vertical-align:top}
 
         #dnd-accounts {
             margin: 20px 0;
             padding: 10px;
-            min-width: 300px;
+            width: min(300px, 100%);
         }
+
+        #dnd-accounts:empty {display: none}
 		
 		.accountsLabelsHeader {
             font-weight:bold;
@@ -228,18 +406,11 @@
 
 		.page {
             display: none;
-            opacity: 1;
-            transition-behavior: allow-discrete;
-            transition: opacity 0.18s cubic-bezier(.4,0,.2,1);
+
             &.selected {
                 display: flex;
                 flex-direction: column;
                 align-items: flex-start;
-                xxrow-gap: var(--gap);
-
-                @starting-style {
-                    opacity: 0;
-                }
             }
         }
 
@@ -254,12 +425,12 @@
         }
 
         .search-result {
-            outline:4px solid green;
-            border-radius: 8px;
+            outline: 2px solid var(--focus-visible-color);
+            border-radius: var(--control-radius);
         }
         .secondary-nav li.search-result {
             outline:none;
-            background-color:#0080008c;
+            background-color: var(--selected-color);
         }
 
   	</style>
@@ -275,41 +446,42 @@
   	
 </head>
 
-<body>
+<body class="settings-page">
 
     <header class="site-header" sticky>
-        <div class="header-and-secondary-nav">
-            <div class="header-content">
-                <div class="header-start">
-                    <j-button class="side-rail-button" icon="menu" aria-label="Open menu"></j-button>
-                    <div class="logo-and-title">
-                        <img class="logo" src="images/icons/icon_48_white.png"/>
-                        <span main-title>Checker Plus for Gmail</span>
-                    </div>
-                </div>
-
-                <nav class="primary-nav" aria-label="Main Navigation"></nav>
-                
-                <div class="utility-items">
-                    <j-input id="search" type="search" msgLabel="search"></j-input>
+        <div class="header-content">
+            <div class="header-start">
+                <div class="logo-and-title">
+                    <span class="logo product-mark" aria-hidden="true"></span>
+                    <span main-title>Checker Plus for Gmail</span>
                 </div>
             </div>
-
-            <nav class="secondary-nav" aria-label="Secondary Navigation">
-                <ul>
-                    <li value="notifications"><a href="#" msg="notifications">Notifications</a></li>
-                    <li value="button"><a href="#" msg="button">Button</a></li>
-                    <li value="accounts"><a href="#" msg="accountsAndLabels">Accounts / Labels</a></li>
-                    <li value="dnd"><a href="#" msg="doNotDisturb">Do Not Disturb</a></li>
-                    <li value="general"><a href="#" msg="general">General</a></li>
-                    <li value="keys"><a href="#" msg="keys">Keys</a></li>
-                    <li value="admin"><a href="#" msg="admin">Admin</a></li>
-                </ul>
-            </nav>
+            <div class="utility-items">
+                <j-input id="search" type="search" msgLabel="search"></j-input>
+            </div>
         </div>
     </header>
 
-    <div class="site-main">
+    <div class="settings-layout">
+        <aside class="settings-rail">
+            <div class="settings-rail-content">
+                <h1>Settings</h1>
+                <nav class="secondary-nav" aria-label="Settings sections">
+                    <ul>
+                        <li value="notifications"><a href="#notifications"><j-icon icon="notifications" aria-hidden="true"></j-icon><span msg="notifications">Notifications</span></a></li>
+                        <li value="button"><a href="#button"><j-icon icon="open-in-browser" aria-hidden="true"></j-icon><span msg="button">Button</span></a></li>
+                        <li value="accounts"><a href="#accounts"><j-icon icon="people" aria-hidden="true"></j-icon><span msg="accountsAndLabels">Accounts / Labels</span></a></li>
+                        <li value="dnd"><a href="#dnd"><j-icon icon="do-not-disturb" aria-hidden="true"></j-icon><span msg="doNotDisturb">Do Not Disturb</span></a></li>
+                        <li value="general"><a href="#general"><j-icon icon="tune" aria-hidden="true"></j-icon><span msg="general">General</span></a></li>
+                        <li value="keys"><a href="#keys"><j-icon icon="keyboard" aria-hidden="true"></j-icon><span msg="keys">Keys</span></a></li>
+                        <li value="admin"><a href="#admin"><j-icon icon="security" aria-hidden="true"></j-icon><span msg="admin">Admin</span></a></li>
+                    </ul>
+                </nav>
+            </div>
+        </aside>
+
+        <main class="site-main settings-content" aria-labelledby="settings-section-title">
+            <h2 id="settings-section-title"></h2>
         <template id="notificationsPageTemplate">
             <div id="notificationsPage" class="page" value="notifications">
                 <fieldset class="layout horizontal center col-gap">
@@ -978,7 +1150,7 @@
         
         <template id="accountsPageTemplate">
             <div id="accountsPage" class="page" value="accounts">
-                <div class="layout vertical" style="width:807px">
+                <div class="layout vertical account-settings">
                     <div class="layout horizontal justified center card" style="padding:20px">
                         <div class="layout horizontal center"><span msg="addAccountsStaySignedIn">Add accounts and stay signed in</span></div>
                         <div class="layout vertical end">
@@ -1077,7 +1249,7 @@
                 </div>
 
                 <fieldset class="options selected">
-                    <legend style="color:red;font-weight:bold;font-size:16px">WARNING: Do not use these settings unless your developer instructs you!</legend>
+                    <legend style="color:var(--error-color)">WARNING: Do not use these settings unless your developer instructs you!</legend>
                     <div style="margin:10px 0">
                         <label>
                             <span class="label-text">Max unauthorized accounts</span>
@@ -1108,6 +1280,7 @@
                 </fieldset>
             </div>
         </template>
+        </main>
     </div>
     
     <template id="runInBackgroundDialogTemplate">

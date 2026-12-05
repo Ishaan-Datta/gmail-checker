@@ -1,31 +1,58 @@
 <!DOCTYPE html>
-<html>
+<html lang="en">
 <head>
-	<title>Reply - Checker Plus for Gmail</title>
-	<meta http-equiv="Content-Type" content="text/html; charset=UTF-8" />
-	<link rel="icon" href="images/icons/icon_32.png" sizes="32x32"/>
-	<link rel="icon" href="images/icons/icon_64.png" sizes="64x64"/>
-   	
-   	<script src="js/common.js"></script>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>Reply - Checker Plus for Gmail</title>
+    <link rel="icon" href="images/icons/icon_32.png" sizes="32x32">
+    <link rel="icon" href="images/icons/icon_64.png" sizes="64x64">
+    <link rel="stylesheet" href="css/jdom.css">
+
+    <script src="js/common.js"></script>
+    <script src="js/jdom.js"></script>
     <script defer src="js/checkerPlusForGmail.js"></script>
-       
     <script defer src="js/account.js"></script>
     <script defer src="js/mail.js"></script>
-   
-   	<script defer src="js/compose.js"></script>
+    <script defer src="js/compose.js"></script>
 
-   	<style>
-   		body {text-align:center}
-   		#buttonsWrapper {margin-top:50px;display:-webkit-flex;-ms-flex: 1;flex: 1;flex-direction: column}
-   		button {margin-top:10px;cursor:pointer;width:400px;height:50px;font-size:18px}
-	</style>
-	
-	<body>
-		<div style="display:-webkit-inline-box">
-			<div id="buttonsWrapper">
-				<button id="reply" msg="reply"></button>	
-				<button id="replyAll" msg="replyToAll"></button>
-			</div>
-		</div>	
-	</body>
+    <style>
+        body {
+            display: grid;
+            min-height: 100vh;
+            place-items: center;
+        }
+
+        .reply-choice {
+            display: grid;
+            gap: 14px;
+            box-sizing: border-box;
+            width: min(22rem, calc(100% - 24px));
+            padding: 16px;
+        }
+
+        .reply-choice h1 {
+            margin: 0;
+            font-size: 1.25rem;
+            line-height: 1.2;
+            font-weight: 650;
+            letter-spacing: -.025em;
+        }
+
+        #buttonsWrapper {
+            display: grid;
+            grid-template-columns: repeat(auto-fit, minmax(110px, 1fr));
+            gap: 7px;
+        }
+    </style>
+</head>
+
+<body>
+    <main class="reply-choice card">
+        <h1>Reply to message</h1>
+        <div id="buttonsWrapper">
+            <button id="reply" class="action-button primary" type="button" msg="reply">Reply</button>
+            <button id="replyAll" class="action-button" type="button" msg="replyToAll">Reply to all</button>
+        </div>
+    </main>
+</body>
 </html>

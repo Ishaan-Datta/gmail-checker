@@ -10,7 +10,6 @@ var inWidget;
 var autoSaveInterval;
 var replyingToMail;
 var currentTabletFrameEmail;
-var mouseInPopup = false;
 var mouseHasEnteredPopupAtleastOnce = false;
 var userHasInteractedWithPopupDate = new Date();
 var POPUP_VIEW_TABLET = "tabletView";
@@ -25,7 +24,6 @@ var renderAccountsInterval;
 var windowOpenTime = new Date();
 var initOpenEmailEventListenersLoaded;
 var hiddenMails = [];
-var drawerIsVisible;
 var closeWindowTimeout;
 var contactsData;
 var reversingView;
@@ -38,15 +36,20 @@ var initialHeight = window.innerHeight;
 const MAX_POPUP_WIDTH = 800;
 const MAX_POPUP_HEIGHT = DetectClient.isFirefox() ? 550 : 600; /* must match height hardcoded in css */
 
-var HEADER_HEIGHT = 60;
-var ACCOUNT_HEADER_HEIGHT = 41;
-var FAB_HEIGHT = 80; // 140
+var HEADER_HEIGHT = 108;
+var ACCOUNT_HEADER_HEIGHT = 57;
+
+const INBOX_PREFETCH = 200;
+const INBOX_BATCH_SIZE = 6;
+const INBOX_PAGE_SIZE = 20;
+let inboxMailObserver;
+let inboxContactPreparation;
+let inboxRenderGeneration = 0;
 
 const SEND_DELAY_SECONDS = 2;
 
 var accounts;
 var zoomFactor;
-var bgObjectsReady;
 var accountAddingMethod;
 var highlightDates;
 var maxEmailsToShowPerAccount;
@@ -101,6 +104,11 @@ async function closeWindow(params = {}) {
             window.close();
         }
 	}
+}
+
+function clearCloseWindowTimeout(withDelay) {
+    // A click or undo can arrive before the pending close has been scheduled.
+    setTimeout(() => clearTimeout(closeWindowTimeout), withDelay ? 200 : 1);
 }
 
 function isInboxView() {
@@ -472,15 +480,7 @@ async function updateThemeToggle() {
 }
 
 async function cacheContactsData() {
-    if (!globalThis.cacheContactsDataPromise || !contactsData) {
-        globalThis.cacheContactsDataPromise = new Promise(async (resolve, reject) => {
-            if (!contactsData) {
-                contactsData = await storage.get("contactsData");
-            }
-            resolve();
-        });
-    }
-    return globalThis.cacheContactsDataPromise;
+    contactsData ??= await storage.get("contactsData");
 }
 
 async function canReply(mail, dontOpenGrant) {
@@ -506,14 +506,13 @@ async function getBGObjects() {
 
     initEmailListContextMenu();
 
-    accountAddingMethod = await storage.get("accountAddingMethod");
-    highlightDates = await storage.get("highlightDates");
-    maxEmailsToShowPerAccount = await storage.get("maxEmailsToShowPerAccount");
-    emailPreview = await storage.get("emailPreview");
-    keyboardException_R = await storage.get("keyboardException_R");
-    openGmailInNewTab = await storage.get("openGmailInNewTab");
-    enableSwiping = await storage.get("enableSwiping");
-    messageBodyLightPreviewActive = await storage.get("messageBodyLightPreviewActive");
+    [
+        accountAddingMethod, highlightDates, maxEmailsToShowPerAccount, emailPreview,
+        keyboardException_R, openGmailInNewTab, enableSwiping, messageBodyLightPreviewActive,
+    ] = await Promise.all([
+        "accountAddingMethod", "highlightDates", "maxEmailsToShowPerAccount", "emailPreview",
+        "keyboardException_R", "openGmailInNewTab", "enableSwiping", "messageBodyLightPreviewActive",
+    ].map((setting) => storage.get(setting)));
 
 	console.timeEnd("getBGObjects");
 }
@@ -570,7 +569,7 @@ function executeMailAction(mail, action, params = {}) {
             const labelsFragment = new DocumentFragment();
             const labels = params.mail.getDisplayLabels(true, true);
             labels.forEach(labelObj => {
-                const $label = initTemplate(labelsTemplate).firstElementChild;
+                const $label = document.importNode(labelsTemplate.content.firstElementChild, true);
                 $label._label = labelObj;
                 $label.querySelector(".labelName").textContent = labelObj.name;
                 if (labelObj.color) {
@@ -772,22 +771,6 @@ async function setLetterAvatar(imageNode, name, color) {
     }
 }
 
-function initDarkFlags() {
-    /* v1 commented
-    let bgColor = getComputedStyle(document.querySelector("body")).backgroundColor;
-    // Check if background color is fully transparent else use parent color
-    if (bgColor === "transparent" || bgColor === "rgba(0, 0, 0, 0)" || bgColor === "rgba(0,0,0,0)") {
-        bgColor = getComputedStyle(document.querySelector("#inboxSection")).backgroundColor;
-    }
-    */
-
-    // v2
-    const bgColor = getComputedStyle(document.querySelector("#inboxSection")).backgroundColor;
-
-    const hexColor = rgbToHex(bgColor);
-    document.documentElement.classList.toggle("dark-background", !isColorTooLight(hexColor, 0.60) || getComputedStyle(htmlElement).filter.includes("invert"));
-}
-
 function hideMail($mail, autoAdvance) {
 	console.log("hideMail");
 	const mail = $mail._mail;
@@ -889,7 +872,7 @@ function getAccountNodeByEmail(email) {
     return null;
 }
 
-async function setUnreadCountLabels($account) {
+async function setUnreadCountLabels($account, suppressMail) {
 	var account = $account._account;
 	var $unreadCount = $account.querySelector(".unreadCount");
 	let unreadCount = $unreadCount._count;
@@ -897,7 +880,8 @@ async function setUnreadCountLabels($account) {
         unreadCount = account.unreadCount;
 	}
 	
-    if (globalThis.allAccountsInDND || !await await isDND({account: account})) {
+    const muted = suppressMail ?? (!globalThis.allAccountsInDND && await isDND({account}));
+    if (!muted) {
         if (unreadCount >= 1) {
             $account.classList.add("hasUnread");
             $unreadCount.textContent = `(${unreadCount})`;
@@ -914,7 +898,7 @@ async function setUnreadCountLabels($account) {
 	
 	const $accountAvatar = getAccountAvatar(account);
 	if ($accountAvatar) {
-		setAvatarUnreadCount($accountAvatar, unreadCount);
+		setAvatarUnreadCount($accountAvatar, unreadCount, muted);
 	}
 }
 
@@ -943,23 +927,10 @@ async function setAccountAvatar($account, $accountAvatar) {
 	}
 }
 
-function setAvatarUnreadCount($accountAvatar, unreadCount) {
-	const account = $accountAvatar._account;
-    let $unreadCount = $accountAvatar.querySelector(".accountAvatarUnreadCount");
-
-    isDND({account: account}).then(dndByAccount => {
-        if (!globalThis.allAccountsInDND && dndByAccount) {
-            $unreadCount.textContent = getMessage("dnd");
-            show($unreadCount);
-        } else {
-            if (unreadCount >= 1) {
-                $unreadCount.textContent = unreadCount;
-                show($unreadCount);
-            } else {
-                hide($unreadCount);
-            }
-        }
-    });
+function setAvatarUnreadCount($accountAvatar, unreadCount, muted) {
+    const $unreadCount = $accountAvatar.querySelector(".accountAvatarUnreadCount");
+    $unreadCount.hidden = !muted && unreadCount < 1;
+    $unreadCount.textContent = muted ? getMessage("dnd") : unreadCount;
 }
 
 async function updateUnreadCount(offset, $mail) {
@@ -988,7 +959,7 @@ async function updateUnreadCount(offset, $mail) {
 }
 
 // try to sync highlight BOTH mail and openEmail stars
-async function initStar($star, mail) {
+async function initStar($star, mail, $mail = getMailNode(mail)) {
 
     async function setStar(target) {
         function setStarClasses(starCSS) {
@@ -1027,7 +998,6 @@ async function initStar($star, mail) {
         });
     }
 
-	const $mail = getMailNode(mail);
 	const $mailStar = $mail?.querySelector(".star");
 	
     // treat any star variant as starred
@@ -1056,22 +1026,18 @@ async function initStar($star, mail) {
     });
 }
 
-function setContactPhotos(accounts, $mailNodes) {
-	return ensureContactsWrapper(accounts).then(() => {
-		$mailNodes.forEach(mailNode => {
-			const mail = mailNode._mail;
-			if (mail) {
-				// photo
-				const $imageNode = mailNode.querySelector(".contactPhoto");
-				
-				// if not already set
-				if (!$imageNode.getAttribute("setContactPhoto")) {
-					// function required to keep imageNode in scope
-					setContactPhoto({mail:mail}, $imageNode);
-				}
-			}
-		});
-	});
+function setInboxContactPhotos(mailNodes) {
+    if (!mailNodes.length) return;
+
+    inboxContactPreparation ??= Promise.allSettled([cacheContactsData(), ensureContactsWrapper(accounts)]);
+    inboxContactPreparation.then(() => {
+        for (const row of mailNodes) {
+            if (row.isConnected) {
+                setContactPhoto({mail: row._mail}, row.querySelector(".contactPhoto"))
+                    .catch((error) => console.warn("Could not load contact photo", error));
+            }
+        }
+    });
 }
 
 function openMailInBrowser(mail, event) {
@@ -1679,14 +1645,14 @@ async function resizePopup() {
                 var mailHeight;
                 const displayDensity = await storage.get("displayDensity");
                 if (displayDensity == "compact") {
-                    mailHeight = 79;
+                    mailHeight = 71;
                 } else if (displayDensity == "cozy") {
-                    mailHeight = 89;
+                    mailHeight = 77;
                 } else {
-                    mailHeight = 107;
+                    mailHeight = 85;
                 }
                 
-                var newBodyHeight = HEADER_HEIGHT + (accounts.length * ACCOUNT_HEADER_HEIGHT) + (allUnreadMails.length * mailHeight) + FAB_HEIGHT + 25;
+                var newBodyHeight = HEADER_HEIGHT + (accounts.length * ACCOUNT_HEADER_HEIGHT) + (allUnreadMails.length * mailHeight) + 25;
                 if (newBodyHeight > MAX_POPUP_HEIGHT) {
                     newBodyHeight = MAX_POPUP_HEIGHT;
                 }
@@ -2675,6 +2641,7 @@ function openEmailPromise(params) {
 					contactPhotoParams.mail = mail;
 					const $imageNode = $message.querySelector(".messageHeader .contactPhoto");
 					setContactPhoto(contactPhotoParams, $imageNode);
+        byId("quickContact").hidden = false;
 
 				});
 				
@@ -3335,7 +3302,7 @@ function getInboxScrollTarget() {
 }
 
 function getOpenEmailScrollTarget() {
-	return selector("#openEmailSection");
+	return byId("openEmail");
 }
 
 function openInbox() {
@@ -3667,15 +3634,21 @@ async function toggleSpamFolder(account) {
 }
 
 async function renderAccounts() {
-
-    await cacheContactsData();
+    const generation = ++inboxRenderGeneration;
+    const [progressivelyLoad, archiveAll, markAllAsSpam, allInDND] = await Promise.all([
+        storage.get("progressivelyLoadEmails"),
+        storage.get("showArchiveAll"),
+        storage.get("showMarkAllAsSpam"),
+        areAllAccountsInDND(),
+    ]);
+    if (generation !== inboxRenderGeneration) return;
+    globalThis.allAccountsInDND = allInDND;
+    inboxContactPreparation = undefined;
+    inboxMailObserver?.disconnect();
 
 	const $inbox = byId("inbox");
-	
     removeAllNodes($inbox.querySelectorAll(".account"));
     removeAllNodes(".accountAvatar");
-
-    globalThis.allAccountsInDND = await areAllAccountsInDND();
 	
 	const $accountAvatars = byId("accountAvatars");
 
@@ -3706,7 +3679,12 @@ async function renderAccounts() {
 				$accountErrorWrapper.setAttribute("hidden", "");
 			}
 
-            const accountColor = await account.getSetting("accountColor");
+            const [accountColor, displayName, suppressMail] = await Promise.all([
+                account.getSetting("accountColor"),
+                account.getEmailDisplayName(),
+                !allInDND && isDND({account}),
+            ]);
+            if (generation !== inboxRenderGeneration) return;
             setAccountHeaderColor($account, accountColor);
 
 			const accountTitleArea = $account.querySelector(".accountTitleArea");
@@ -3725,7 +3703,7 @@ async function renderAccounts() {
                 closeWindow({source:"accountTitleArea"});
             });
 
-            if (await storage.get("showMarkAllAsSpam")) {
+            if (markAllAsSpam) {
                 const markAllAsSpamButton = $account.querySelector(".markAllAsSpamButton");
                 show(markAllAsSpamButton);
                 addEventListeners(markAllAsSpamButton, "mouseup", () => {
@@ -3737,7 +3715,7 @@ async function renderAccounts() {
                 prepareMarkAllAsX($account, account, "markAsRead");
             });
 
-			if (await storage.get("showArchiveAll")) {
+			if (archiveAll) {
                 const showArchiveAll = $account.querySelector(".archiveAll");
 				show(showArchiveAll);
                 addEventListeners(showArchiveAll, "mouseup", () => {
@@ -3758,23 +3736,15 @@ async function renderAccounts() {
                 byId("searchInput").focus();
             });
 
-            // associated account menu button to it's options
-            $account.querySelector(".accountOptionsMenuButton").setAttribute("popovertarget-id", "accountOptionsMenu-" + accountIndex);
-            $account.querySelector(".accountOptionsMenu").id = "accountOptionsMenu-" + accountIndex;
-			
-			$account.querySelector(".accountOptionsMenuButton").addEventListener("mouseup", async function() { // MUST use .one because mousedown will also be called when menu items *inside the dropdown all are also clicked
-                //this.closest(".accountHeader").classList.remove("sticky");
+            const accountOptionsButton = $account.querySelector(".accountOptionsMenuButton");
+            const menuId = "accountOptionsMenu-" + accountIndex;
+            const accountMenu = $account.querySelector(".accountOptionsMenu");
+            accountMenu.id = menuId;
+            accountOptionsButton.setAttribute("popovertarget-id", menuId);
 
+            accountMenu.addEventListener("beforetoggle", async () => {
                 maxHeightOfPopup();
-
-                /*
-                const $accountOptions = initTemplate(this.querySelector(".accountOptionsMenuItemsTemplate"));
-                setTimeout(() => {
-                    const $firstItem = $account.querySelector(".accountOptionsMenu paper-icon-item");
-                    $firstItem?.removeAttribute("focused");
-                    $firstItem?.blur();
-                }, 1)
-                */
+                const profileInfo = account.getSetting("profileInfo");
 
                 $account.querySelector(".markAllAsSpamButton").title = getMessage("markAllAsSpam");
                 $account.querySelector(".markAllAsReadButton").title = getMessage("markAllAsRead");
@@ -3841,24 +3811,19 @@ async function renderAccounts() {
                     setAccountAvatar($account, $accountAvatar);
                 });
                 
-                const profileInfo = await account.getSetting("profileInfo");
-                if (profileInfo) {
-                    onClick($account.querySelector(".setAccountIcon"), function() {
+                onClick($account.querySelector(".setAccountIcon"), async function() {
+                    closeMenu(this);
+                    if (await profileInfo) {
                         account.deleteSetting("profileInfo");
                         refresh();
-                    });
-                    // little tricky here because we process the [msg] nodes with a call initMessages way below we must change the msg here or else it will be overwritten later
-                    $account.querySelector(".setAccountIconLabel").textContent = getMessage("removeAccountIcon");
-                } else {
-                    onClick($account.querySelector(".setAccountIcon"), async function() {
-                        closeMenu(this);
+                    } else {
                         const tokenResponse = await requestPermission({ email: account.getEmail(), initOAuthProfiles: true, useGoogleAccountsSignIn: true });
                         if (tokenResponse) {
                             refresh();
                             showToast(getMessage("profileLoaded"));
                         }
-                    });
-                }
+                    }
+                });
 
                 getContacts({account:account}).then(thisContacts => {
                     if (thisContacts) {
@@ -3872,11 +3837,6 @@ async function renderAccounts() {
                     // hard coded to useGoogleAccountsSignIn because Chrome sign in can only use default account
                     requestPermissionForContacts(account);
                 });
-
-                const accountsCheckingSpam = await storage.get("_accountsCheckingSpam");
-                if (accountsCheckingSpam && accountsCheckingSpam[account.getEmail()]) {
-                    $account.querySelector(".checkSpam j-icon").setAttribute("icon", "check");
-                }
 
                 onClick($account.querySelector(".checkSpam"), async function() {
                     closeMenu(this);
@@ -3908,6 +3868,14 @@ async function renderAccounts() {
                 onClick($account.querySelector(".accountOptions"), function() {
                     openUrl("options.html?ref=accountOptions&accountEmail=" + encodeURIComponent(account.getEmail()) + "#accounts")
                 });
+
+                const [profile, accountsCheckingSpam] = await Promise.all([profileInfo, storage.get("_accountsCheckingSpam")]);
+                if (profile) {
+                    $account.querySelector(".setAccountIconLabel").textContent = getMessage("removeAccountIcon");
+                }
+                if (accountsCheckingSpam?.[account.getEmail()]) {
+                    $account.querySelector(".checkSpam j-icon").setAttribute("icon", "check");
+                }
             }, {once: true});
 
 			// avatars
@@ -3915,17 +3883,16 @@ async function renderAccounts() {
 			$accountAvatars.append($accountAvatar);
 			
             $accountAvatar._account = account;
-            console.log("$accountAvatar", $accountAvatar);
-            console.log($accountAvatar._account);
-            $accountAvatar.title = await account.getEmailDisplayName();
+            $accountAvatar.title = displayName;
+            $accountAvatar.setAttribute("aria-label", $accountAvatar.title);
 			
             setAccountAvatar($account, $accountAvatar);
             
             // place this below setaccountavatar because of fouc when no avatar
-			$account.querySelector(".accountTitle").textContent = await account.getEmailDisplayName();
+			$account.querySelector(".accountTitle").textContent = displayName;
 
 			// must be done after avatar to update avatar count
-			setUnreadCountLabels($account);
+			setUnreadCountLabels($account, suppressMail);
 
             onClick($accountAvatar, async function() {
 				if (popupView == POPUP_VIEW_CHECKER_PLUS) {
@@ -3962,26 +3929,17 @@ async function renderAccounts() {
 				}
             });
             
-            const renderMailsParams = {
-                $account: $account
+            if (!suppressMail) {
+                $account._mailRender = {
+                    mails: account.getMails().slice().sort((a, b) => b.issued - a.issued),
+                    cursor: 0,
+                    limit: Math.max(0, Number(maxEmailsToShowPerAccount) || 0),
+                    ids: new Set(),
+                };
+                renderMails({$account, renderAll: !progressivelyLoad});
             }
-            if (!await storage.get("progressivelyLoadEmails")) {
-                renderMailsParams.renderAll = true;
-            }
-
-            // added await because of race issue with "Open in Popup" and isDND checks when account not selected for dnd, ref: douglas.rauda@gmail.com
-            await renderMails(renderMailsParams);
-            
-            initAccountHeaderClasses($account);
 		}
 	}
-	
-	// used to keep a skeleton scrollbar (windows only) there so the action buttons don't shift when the scrollbar normally disappear
-    if (hasVerticalScrollbar(getInboxScrollTarget(), 8)) {
-        byId("inbox").classList.add("hasVerticalScrollbars");
-    }
-
-	setContactPhotos(accounts, selectorAll(".mails > .mail"));
 }
 
 function showUndo(params) {
@@ -4034,13 +3992,10 @@ function initInboxMailActionButtons($mail) {
 		// paper-icon-button were slow to initially load so decided to dynamically load them via template and mouseover
 		const $inboxMailActionButtonsTemplate = $mail.querySelector(".inboxMailActionButtonsTemplate");
 		if ($inboxMailActionButtonsTemplate) {
-			const mailbuttons = initTemplate($inboxMailActionButtonsTemplate, true);
-            $inboxMailActionButtonsTemplate.after(mailbuttons);
-            //$inboxMailActionButtonsTemplate.remove();
+            initTemplate($inboxMailActionButtonsTemplate, true);
 
             function initButton(selector, msgName, action, showHide, fn) {
                 const $button = $mail.querySelector(selector);
-                console.log("themail", $mail)
                 $button.title = getMessage(msgName);
                 $button.addEventListener("mouseup", event => {
                     if (showHide == "hide") {
@@ -4093,340 +4048,261 @@ function initInboxMailActionButtons($mail) {
 	}
 }
 
-async function renderMails(params) {
-	var $account = params.$account;
-	var maxIssuedDate = params.maxIssuedDate;
-
-	// Load mails
-	var account = $account._account;
-	var mails = account.getMails().slice(0);
-
-    if (!globalThis.allAccountsInDND && await isDND({account: account})) {
-        return;
-    }
-	
-	mails.sort(function (a, b) {
-	   if (a.issued > b.issued)
-		   return -1;
-	   if (a.issued < b.issued)
-		   return 1;
-	   return 0;
-	});
-	
-	const $mails = $account.querySelector(".mails");
-	
-	var mailNodesBelowFold = 0;
-	var newlyRenderedMails = 0;
-	
-	const existingMailsCount = selectorAll(".mails > .mail").length;
-
-    globalThis.vpH = getInboxViewportHeight(); // Viewport Height
-	
-	console.time("renderMails");
-
-    // Get existing mail IDs already in DOM
-    const existingMailIds = new Set(
-        Array.from($account.querySelectorAll('.mails > .mail'))
-            .map(node => node._mail?.id)
-            .filter(Boolean)
-    );
-    console.log("existingMailIds", existingMailIds);
-
-    mails.some((mail, mailIndex) => {
-        // Skip if already in DOM
-        if (existingMailIds.has(mail.id)) {
-            console.log("skip existing mail: " + mail.title);
-            return false;
-        }
-
-		if (hiddenMails.includes(mail.id)) {
-			console.log("exclude: " + mail.title);
-			return false;
-		}
-		
-		const $lastMail = Array.from(selectorAll(".mails > .mail")).last();
-        /*
-		if ($lastMail && !isVisibleInScrollArea($lastMail, byId("inbox"), vpH)) {
-            console.log("not visible adding belowfolder++: ", $lastMail._mail.title);
-			mailNodesBelowFold++;
-		}
-        */
-        console.log("mail", $lastMail?.offsetTop , byId("inbox").scrollTop, vpH);
-        const BUFFER = 250; // to avoid seeing the flashing header of the next account
-        if ($lastMail?.offsetTop - BUFFER > vpH + byId("inbox").scrollTop) {
-            console.log("not visible adding belowfolder++: ", $lastMail._mail.title);
-            mailNodesBelowFold++;
-        }
-
-        console.log("mailNodesBelowFold", mailNodesBelowFold);
-		
-		// skip mails that have newer then the max issued date
-		if (maxIssuedDate && mail.issued >= maxIssuedDate) {
-            // same as "continue" ie. to skip this mail
-            //console.log("skip mail due to maxIssuedDate: " + mail.title + " " + maxIssuedDate + " " + mail.issued);
-			return false;
-		} else if (mailNodesBelowFold >= 2) { // if 1 or more mail are below fold (ie. not visible) then stop loading the rendering the rest; do it later so that popup loads initially faster
-			if (params.renderAll) {
-				// just continue below
-			} else if (params.mailsToRender) {
-				if (newlyRenderedMails >= params.mailsToRender) {
-					// we can break out now
-					console.log("newlyRenderedMails >= params.mailsToRender");
-					return true;
-				} else {
-					// just continue
-				}
-			} else {
-				console.log("below fold: " + mailNodesBelowFold);
-				return true;
-			}
-		} else {
-			console.log("jmail", mail.title + " " + maxIssuedDate + " " + mail.issued);
-		}
-		
-		if (!params.showMore && mailIndex+1 > maxEmailsToShowPerAccount) {
-			if (!$mails.querySelector(".showMoreEmails")) {
-                const $showMoreEmails = document.createElement("div");
-                $showMoreEmails.classList.add("showMoreEmails");
-                $showMoreEmails.title = "Show more emails";
-
-                const $expandMore = document.createElement("j-button");
-                $expandMore.setAttribute("icon", "expand-more");
-                $expandMore.classList.add("filled");
-
-                $showMoreEmails.append($expandMore);
-				onClick($expandMore, function() {
-                    this.remove();
-                    // had to resassign $account because params.$account was always referencing last account
-                    params.$account = $account;
-					params.showMore = true;
-					params.mailsToRender = 20;
-					renderMoreMails(params);
-				});
-				$mails.append( $showMoreEmails );
-			}
-			return true;
-		}
-		
-		newlyRenderedMails++;
-		
-		const $mail = initTemplate($account.querySelector(".mailTemplate")).firstElementChild;
-        console.log("mailnode", $mail);
-        $mail._mail = mail;
-
-		$mails.append($mail);
-
-        existingMailIds.add(mail.id);
-        
-		// sender
-		let sender = mail.generateAuthorsNode();
-		if (!sender) {
-			sender = getMessage("unknownSender");
-		}
-		
-        const $sender = $mail.querySelector(".sender");
-        emptyAppend($sender, sender);
-		
-		if (mail.issued) {
-            $mail.querySelector(".date").textContent = mail.getDate();
-			$mail.querySelector(".date").title = mail.issued.toLocaleStringJ();
-		}
-		
-		$mail.querySelector(".subject").textContent = mail.title;
-		
-		// snippet
-		var maxSummaryLetters;
-		
-		if ($mail.getBoundingClientRect().width == 0) { // sometimes happens then use default
-			maxSummaryLetters = 180;
-		} else {
-			maxSummaryLetters = $mail.getBoundingClientRect().width / (drawerIsVisible ? 4.2 : 4);
-		}
-		
-        const $EOM_Message = document.createElement("span");
-        $EOM_Message.classList.add("eom");
-        $EOM_Message.title = getMessage("EOMToolTip");
-        $EOM_Message.textContent = `[${getMessage("EOM")}]`;
-		
-		mail.getLastMessageText({maxSummaryLetters:maxSummaryLetters, htmlToText:true, targetNode:$mail.querySelector(".snippet"), EOM_Message:$EOM_Message});
-		
-		// labels
-		const labelsTemplate = $mail.querySelector(".labelsTemplate");
-		
-		if (labelsTemplate?.content) {
-            const labelsFragment = new DocumentFragment();
-
-			const labels = mail.getDisplayLabels(true, true);
-			labels.forEach(labelObj => {
-				const $label = initTemplate(labelsTemplate).firstElementChild;
-				$label._label = labelObj;
-				$label.querySelector(".labelName").textContent = labelObj.name;
-				if (labelObj.color) {
-					css($label.querySelector(".labelName"), {
-						"color": labelObj.color.textColor,
-						"background-color": labelObj.color.backgroundColor
-					});
-				}
-
-                labelsFragment.append($label);
-			});
-
-            const $labels = $mail.querySelector(".labels");
-            $labels.append(labelsFragment);
-        }
-        
-        mail.hasLabel(SYSTEM_SPAM).then(spam => {
-            if (spam) {
-                $mail.classList.add("is-spam");
-            }
-        });
-		
-		initStar($mail.querySelector(".star"), mail);
-
-		if (mail.hasAttachments()) {
-			show($mail.querySelector(".attachment-icon"));
-		}
-
-		// click
-        addEventListeners($mail, "mouseup", event => {
-            if (emailPreview && !isCtrlPressed(event) && (!event.button || event.button == MouseButton.MAIN)) {
-                // ** for auto-detect only because i think oauth already fills up .messages: openEmail must be called atleast once to generate the messages! for them to appear
-                openEmail({mail:mail});
-            } else {
-                openMailInBrowser(mail, event);
-                event.preventDefault();
-                event.stopPropagation();
-            }
-        });
-
-        addEventListeners($mail, "contextmenu", event => {
-            openEmailListContextMenu(event, mail);
-        });
-
-        addEventListeners($mail, "mouseenter", function() {
-            initInboxMailActionButtons($mail);
-        });
-
-
-        let touchstartX = 0;
-        let touchstartY = 0;
-        let touchendX = 0;
-        let touchendY = 0;
-
-        const gesturedZone = $mail;
-
-        if (enableSwiping) {
-            gesturedZone.addEventListener('touchstart', function(event) {
-                gesturedZone.classList.add("swiping");
-    
-                initInboxMailActionButtons($mail);
-    
-                console.log("start", event)
-                touchstartX = event.changedTouches[0].screenX;
-                touchstartY = event.changedTouches[0].screenY;
-            }, false);
-            
-            gesturedZone.addEventListener('touchmove', function(event) {
-                console.log("move", event)
-                const touchmoveX = event.changedTouches[0].screenX;
-                const touchmoveY = event.changedTouches[0].screenY;
-    
-                const factor = 1.2;
-                let xmove = Math.abs(touchmoveX - touchstartX);
-                xmove = Math.pow(xmove, factor);
-                if (touchmoveX < touchstartX) {
-                    xmove *= -1;
-                }
-    
-                const transform = `translate(${xmove}px)`;
-                console.log(transform);
-                this.style.transform = transform;
-            }, false);
-    
-            gesturedZone.addEventListener('touchend', function(event) {
-                console.log("end", event)
-                touchendX = event.changedTouches[0].screenX;
-                touchendY = event.changedTouches[0].screenY;
-                
-                const BUFFER = 50;
-    
-                if (touchendX + BUFFER < touchstartX) {
-                    gesturedZone.querySelector(".delete").dispatchEvent(new Event("mouseup"));
-                    this.style.transform = `translate(-${this.clientWidth + 10}px)`;
-                } else if (touchendX - BUFFER > touchstartX) {
-                    if (gesturedZone.classList.contains("unread")) {
-                        gesturedZone.querySelector(".markAsRead").dispatchEvent(new Event("mouseup"));
-                        this.style.transform = `translate(${this.clientWidth + 10}px)`;
-                    } else {
-                        gesturedZone.querySelector(".markAsUnread").dispatchEvent(new Event("mouseup"));
-                        this.style.transform = `translate(0px)`;
-                    }
-                } else {
-                    // reset
-                    gesturedZone.classList.remove("swiping");
-                    this.style.transform = `translate(0px)`;
-                }
-    
-            }, false);
-        }
-	});
-	
-	console.timeEnd("renderMails");
+function activateInboxMailAction($mail, selector) {
+    initInboxMailActionButtons($mail);
+    $mail?.querySelector(selector)?.dispatchEvent(new Event("mouseup"));
 }
 
-function isVisibleInScrollArea($node, $scroll, vpH) {
-    // patch seems firefox was not returning :visible on scroll or Y value for newly rendered nodes
-    if (DetectClient.isFirefox()) {
-    	return true;
-    } else {
-		//var vpH = getInboxViewportHeight(); // Viewport Height
-			//st = $scroll[0].scroller.scrollTop,
-			//st = $scroll.scrollTop(), // Scroll Top
-		let y = $node.offsetTop;// + getInboxTop();
-		console.info(isVisible($scroll) + " y: " + y + " vph: " + vpH);
-		// when machine is slow it seems visible == false and y == 0
-    	return (!isVisible($scroll) && y == 0) || isVisible($scroll) && y < vpH;
+function getInboxMailObserver() {
+    return inboxMailObserver ??= new IntersectionObserver((entries) => {
+        for (const entry of entries) {
+            if (!entry.isIntersecting) continue;
+            const $account = entry.target.closest(".account");
+            if ($account) renderMails({$account, mailsToRender: INBOX_BATCH_SIZE});
+        }
+    }, {root: getInboxScrollTarget(), rootMargin: `${INBOX_PREFETCH}px 0px`});
+}
+
+function updateInboxMailTail($account, $mails, state) {
+    if (state.tail) {
+        inboxMailObserver?.unobserve(state.tail);
+        state.tail.remove();
+        state.tail = undefined;
     }
+
+    if (state.cursor >= state.mails.length) return;
+    if (state.cursor >= state.limit) {
+        if (state.footer) return;
+
+        const footer = document.createElement("div");
+        footer.className = "showMoreEmails";
+        const button = document.createElement("j-button");
+        button.className = "filled";
+        button.setAttribute("icon", "expand-more");
+        button.setAttribute("aria-label", "Show more emails");
+        button.title = "Show more emails";
+        button.addEventListener("click", () => {
+            const hadFocus = document.activeElement === button;
+            state.limit += INBOX_PAGE_SIZE;
+            footer.remove();
+            state.footer = undefined;
+            const rows = renderMails({$account, renderAll: true});
+            if (hadFocus && rows.length) {
+                // Restore keyboard position to the first new row's star control.
+                rows[0].querySelector(".star").shadowRoot?.querySelector("button")?.focus({preventScroll: true});
+            }
+        });
+        footer.append(button);
+        $mails.append(footer);
+        state.footer = footer;
+    } else {
+        state.tail = document.createElement("div");
+        state.tail.className = "mail-load-marker";
+        state.tail.setAttribute("aria-hidden", "true");
+        $mails.append(state.tail);
+        getInboxMailObserver().observe(state.tail);
+    }
+}
+
+function renderMails({$account, renderAll = false, mailsToRender}) {
+    const state = $account._mailRender;
+    if (!state || !$account.isConnected || state.footer || state.cursor >= state.mails.length) return [];
+
+    const end = Math.min(state.limit, state.mails.length);
+
+    const $inbox = getInboxScrollTarget();
+    const $mails = $account.querySelector(".mails");
+    let count = renderAll ? Infinity : mailsToRender;
+    if (count == null) {
+        const space = $inbox.scrollTop + $inbox.clientHeight + INBOX_PREFETCH - $account.offsetTop;
+        count = Math.max(0, Math.ceil(space / 75));
+    }
+
+    const maxSummaryLetters = $inbox.clientWidth / 4 || 180;
+    const fragment = document.createDocumentFragment();
+    const rows = [];
+    while (state.cursor < end && rows.length < count) {
+        const mail = state.mails[state.cursor++];
+        if (state.ids.has(mail.id) || hiddenMails.includes(mail.id)) continue;
+        const row = createInboxMailRow($account, mail, maxSummaryLetters);
+        rows.push(row);
+        fragment.append(row);
+        state.ids.add(mail.id);
+    }
+
+    if (rows.length) {
+        // Insert the whole batch after its content is ready, before the loading marker.
+        $mails.insertBefore(fragment, state.tail || null);
+        initAccountHeaderClasses($account);
+        setInboxContactPhotos(rows);
+    }
+    if (rows.length || !state.tail || state.cursor >= end) {
+        updateInboxMailTail($account, $mails, state);
+    }
+    return rows;
+}
+
+let mailActionsTimer;
+function scheduleMailActions(event) {
+    const mail = event.currentTarget;
+    if (event.pointerType === "touch" || !mail.querySelector(".inboxMailActionButtonsTemplate")) return;
+    cancelMailActions();
+    mailActionsTimer = setTimeout(() => {
+        if (mail.isConnected && (mail.matches(":hover") || mail.matches(":focus-within"))) {
+            initInboxMailActionButtons(mail);
+        }
+    }, 75);
+}
+
+function cancelMailActions() {
+    clearTimeout(mailActionsTimer);
+}
+
+function createInboxMailRow($account, mail, maxSummaryLetters) {
+    const template = $account.querySelector(".mailTemplate");
+    const $mail = document.importNode(template.content.firstElementChild, true);
+    $mail._mail = mail;
+
+    // sender
+    let sender = mail.generateAuthorsNode();
+    if (!sender) {
+        sender = getMessage("unknownSender");
+    }
+
+    const $sender = $mail.querySelector(".sender");
+    emptyAppend($sender, sender);
+
+    if (mail.issued) {
+        $mail.querySelector(".date").textContent = mail.getDate();
+        $mail.querySelector(".date").title = mail.issued.toLocaleStringJ();
+    }
+
+    $mail.querySelector(".subject").textContent = mail.title;
+
+    // snippet
+    const $EOM_Message = document.createElement("span");
+    $EOM_Message.classList.add("eom");
+    $EOM_Message.title = getMessage("EOMToolTip");
+    $EOM_Message.textContent = `[${getMessage("EOM")}]`;
+
+    mail.getLastMessageText({maxSummaryLetters:maxSummaryLetters, htmlToText:true, targetNode:$mail.querySelector(".snippet"), EOM_Message:$EOM_Message});
+
+    // labels
+    const labelsTemplate = $mail.querySelector(".labelsTemplate");
+
+    if (labelsTemplate?.content) {
+        const labelsFragment = new DocumentFragment();
+
+        const labels = mail.getDisplayLabels(true, true);
+        labels.forEach(labelObj => {
+            const $label = initTemplate(labelsTemplate).firstElementChild;
+            $label._label = labelObj;
+            $label.querySelector(".labelName").textContent = labelObj.name;
+            if (labelObj.color) {
+                css($label.querySelector(".labelName"), {
+                    "color": labelObj.color.textColor,
+                    "background-color": labelObj.color.backgroundColor
+                });
+            }
+
+            labelsFragment.append($label);
+        });
+
+        const $labels = $mail.querySelector(".labels");
+        $labels.append(labelsFragment);
+    }
+
+    mail.hasLabel(SYSTEM_SPAM).then(spam => {
+        if (spam) {
+            $mail.classList.add("is-spam");
+        }
+    });
+
+    initStar($mail.querySelector(".star"), mail, $mail);
+
+    $mail.querySelector(".attachment-icon").hidden = !mail.hasAttachments();
+
+    // click
+    addEventListeners($mail, "mouseup", event => {
+        if (emailPreview && !isCtrlPressed(event) && (!event.button || event.button == MouseButton.MAIN)) {
+            // ** for auto-detect only because i think oauth already fills up .messages: openEmail must be called atleast once to generate the messages! for them to appear
+            openEmail({mail:mail});
+        } else {
+            openMailInBrowser(mail, event);
+            event.preventDefault();
+            event.stopPropagation();
+        }
+    });
+
+    addEventListeners($mail, "contextmenu", event => {
+        openEmailListContextMenu(event, mail);
+    });
+
+    $mail.addEventListener("pointerenter", scheduleMailActions);
+    $mail.addEventListener("pointerleave", cancelMailActions);
+    $mail.addEventListener("focusin", scheduleMailActions);
+
+
+    let touchstartX = 0;
+    let touchendX = 0;
+
+    const gesturedZone = $mail;
+
+    if (enableSwiping) {
+        gesturedZone.addEventListener('touchstart', function(event) {
+            gesturedZone.classList.add("swiping");
+
+            initInboxMailActionButtons($mail);
+
+            touchstartX = event.changedTouches[0].screenX;
+        }, false);
+
+        gesturedZone.addEventListener('touchmove', function(event) {
+            const touchmoveX = event.changedTouches[0].screenX;
+            const touchmoveY = event.changedTouches[0].screenY;
+
+            const factor = 1.2;
+            let xmove = Math.abs(touchmoveX - touchstartX);
+            xmove = Math.pow(xmove, factor);
+            if (touchmoveX < touchstartX) {
+                xmove *= -1;
+            }
+
+            const transform = `translate(${xmove}px)`;
+            this.style.transform = transform;
+        }, false);
+
+        gesturedZone.addEventListener('touchend', function(event) {
+            touchendX = event.changedTouches[0].screenX;
+
+            const BUFFER = 50;
+
+            if (touchendX + BUFFER < touchstartX) {
+                gesturedZone.querySelector(".delete").dispatchEvent(new Event("mouseup"));
+                this.style.transform = `translate(-${this.clientWidth + 10}px)`;
+            } else if (touchendX - BUFFER > touchstartX) {
+                if (gesturedZone.classList.contains("unread")) {
+                    gesturedZone.querySelector(".markAsRead").dispatchEvent(new Event("mouseup"));
+                    this.style.transform = `translate(${this.clientWidth + 10}px)`;
+                } else {
+                    gesturedZone.querySelector(".markAsUnread").dispatchEvent(new Event("mouseup"));
+                    this.style.transform = `translate(0px)`;
+                }
+            } else {
+                // reset
+                gesturedZone.classList.remove("swiping");
+                this.style.transform = `translate(0px)`;
+            }
+
+        }, false);
+    }
+    return $mail;
 }
 
 function renderMoreAccountMails(params = {}) {
-	console.log("renderMoreAccountMails");
-	selectorAll("#inbox .account").forEach($account => {
-		params.$account = $account;
-		renderMoreMails(params);
-	});
-}
-
-function renderMoreMails(params) {
-	var maxIssuedDate;
-	const $lastMail = Array.from(params.$account.querySelectorAll(".mails > .mail")).last();
-	if ($lastMail) {
-		maxIssuedDate = $lastMail._mail.issued;
-	}
-	
-	params.maxIssuedDate = maxIssuedDate;
-
-	renderMails(params);
-	setContactPhotos(accounts, selectorAll(".mails > .mail"));
-}
-
-function getInboxTop() {
-	// because inbox is inside paper-header-panel [main] so the inbox.top can be negative so we must add the scrollTop of paper-headerpanel
-    // byId("inbox").getBoundingClientRect().top
-	return byId("inbox").scrollTop; // + $("[main]")[0].scroller.scrollTop;
-}
-
-function getInboxViewportHeight() {
-	// $(window) in firefox gave me different results??
-	let windowHeight;
-	if (DetectClient.isFirefox()) {
-		windowHeight = window.outerHeight;
-	} else {
-		windowHeight = window.innerHeight;
-	}
-	//return windowHeight - getInboxTop() - 4;
-    return byId("inbox").clientHeight;
-    //return byId("inbox").scrollHeight;
+    for (const $account of selectorAll("#inbox .account")) {
+        renderMails({...params, $account});
+    }
 }
 
 function resizeNodes() {
@@ -4439,20 +4315,6 @@ function resizeNodes() {
 			byId("tabletViewFrame").style.height = `${window.innerHeight - byId("tabletViewFrame").getBoundingClientRect().top - 10}px`;
 		}
 	}
-}
-
-async function resizeInboxPatch() {
-    await sleep(1);
-    hide("body");
-    show("body");
-    //hide().show(0); // must set parameter to 0
-}
-
-// ensure clearing timeout done after it's set (race condition)
-function clearCloseWindowTimeout(withDelay) {
-    setTimeout(() => {
-        clearTimeout(closeWindowTimeout);
-    }, withDelay ? 200 : 1);
 }
 
 function getActiveMail() {
@@ -4469,7 +4331,7 @@ function setNextPrevActiveMail($activeMail, prev) {
     if ($nextMail?.classList.contains("mail")) {
         $activeMail.classList.remove("active");
         $nextMail.classList.add("active");
-        $nextMail.scrollIntoViewIfNeeded?.();
+        $nextMail.scrollIntoView({block: "nearest"});
     }
 }
 
@@ -4521,8 +4383,7 @@ async function maybeRenderAccounts() {
 }
 
 async function init() {
-    await initColorScheme();
-    bgObjectsReady = await getBGObjects();
+    await Promise.all([initialColorScheme, getBGObjects()]);
 
     document.body.classList.add(
         await storage.get("displayDensity")
@@ -4635,7 +4496,6 @@ async function init() {
 	
     window.addEventListener("resize", function() {
 		console.log("window.resize: ", window.innerHeight, window.outerHeight, initialHeight);
-        //globalThis.vpH = getInboxViewportHeight();
         // in side panel, height would be 0 then quickly resize to correct height
 		if (windowOpenTime.diffInSeconds() > -1 && !isSidePanel && window.innerHeight != initialHeight) {
 			//console.log("skip resize - too quick", window.innerHeight, initialHeight);
@@ -4702,8 +4562,6 @@ async function init() {
         } else {
             const $activeMail = getActiveMail();
             
-            initInboxMailActionButtons($activeMail);
-            
             if (e.key == 'c' && !isCtrlPressed(e)) {
                 selector("#inbox .account").querySelector(".compose").dispatchEvent(new Event("mouseup"));
             } else if (e.key == 'o' || e.key == "Enter") {
@@ -4716,7 +4574,7 @@ async function init() {
                             $activeMail.dispatchEvent(new Event("mouseup"));
                         }
                     } else {
-                        $activeMail.querySelector(".openMail").dispatchEvent(new Event("mouseup"));
+                        activateInboxMailAction($activeMail, ".openMail");
                     }
                 } else { // no unread email so open the inbox instead
                     executeAccountAction(accounts[0], "openInbox").then(() => {
@@ -4753,19 +4611,19 @@ async function init() {
                 if (isEmailView()) {
                     byId("delete").click();
                 } else {
-                    $activeMail.querySelector(".delete").dispatchEvent(new Event("mouseup"));
+                    activateInboxMailAction($activeMail, ".delete");
                 }
             } else if (e.key == 'e') { // archive
                 if (isEmailView()) {
                     byId("archive").click();
                 } else {
-                    $activeMail.querySelector(".archive").dispatchEvent(new Event("mouseup"));
+                    activateInboxMailAction($activeMail, ".archive");
                 }
             } else if (e.key == '!') { // spam
                 if (isEmailView()) {
                     byId("markAsSpam").click();
                 } else {
-                    $activeMail.querySelector(".markAsSpam").dispatchEvent(new Event("mouseup"));
+                    activateInboxMailAction($activeMail, ".markAsSpam");
                 }
             } else if (e.key == 's') { // star
                 if (isEmailView()) {
@@ -4807,7 +4665,7 @@ async function init() {
                 if (isEmailView()) {
                     byId("markAsRead").click();
                 } else {
-                    $activeMail.querySelector(".markAsRead").dispatchEvent(new Event("mouseup"));
+                    activateInboxMailAction($activeMail, ".markAsRead");
                 }
             } else if (e.key == "?") {
                 maxHeightOfPopup();
@@ -4943,14 +4801,9 @@ async function init() {
         selector("#inbox .account").querySelector(".compose").dispatchEvent(new Event("mouseup"));
     });
 	
-    addEventListeners("#mainOptions", "mouseup", function() {
-		maxHeightOfPopup();
-	});
-	
-	// must use .one because we don't want to queue these .click inside (was lazy and didn't want to code .off .on :)
-	byId("mainOptions").addEventListener("click", function() {
-		maxHeightOfPopup();
-	}, {once: true});
+    byId("options-menu").addEventListener("beforetoggle", () => {
+        maxHeightOfPopup();
+    }, {once: true});
 
     onClick(".switchView", async function() {
         closeMenu(this);
@@ -4972,7 +4825,6 @@ async function init() {
         closeMenu(this);
         await storage.set("darkMode", await isDarkMode() ? "light" : "dark");
         await initColorScheme();
-        initDarkFlags();
         refreshAccountHeaderColors();
         await updateThemeToggle();
     });
@@ -5054,7 +4906,7 @@ async function init() {
                 document.body.classList.remove("comfortable", "cozy", "compact")
                 document.body.classList.add(value);
                 
-                resizeInboxPatch();
+                renderMoreAccountMails();
             });
         });
         
@@ -5226,14 +5078,6 @@ async function init() {
         await renderAccounts();
         console.timeEnd("renderAccounts");
 
-        if (selector("#inboxSection").clientHeight < document.body.clientHeight) {
-            console.info("Brave patch");
-            //console.info($("#inboxSection app-header-layout").height())
-            //console.info(document.body.height())
-            await sleep(1);
-            resizeInboxPatch();
-        }
-		
 		if (previewMailId && (browserButtonAction != BrowserButtonAction.GMAIL_INBOX && browserButtonAction != BrowserButtonAction.GMAIL_INBOX_POPOUT && browserButtonAction != BrowserButtonAction.GMAIL_INBOX_SIDE_PANEL)) {
 			const mail = findMailById(previewMailId);
 			openEmail({mail:mail});
@@ -5261,35 +5105,22 @@ async function init() {
         }
 	});
 	
-    document.body.addEventListener("mousemove", function () {
-        userHasInteractedWithPopupDate = new Date();
-
-		mouseInPopup = true;
-		if (!mouseHasEnteredPopupAtleastOnce) {
-			console.log("stop any speaking")
-			sendMessageToBG("stopAllSounds");
-		}
-		mouseHasEnteredPopupAtleastOnce = true;
-	}, {passive: true});
-
-    document.body.addEventListener("mouseout", function () {
-		mouseInPopup = false;
-	}, {passive: true});
-	
-    let currentlyRenderingMails = false;
-    // patch need to add (#inboxSection app-drawer-layout) because when i set the hasVerticalScrollbars ... {overflow-y:scroll} then the polymer scroll event does not trigger anymore so default
-    getInboxScrollTarget().addEventListener("scroll", function(e) {
-        userHasInteractedWithPopupDate = new Date();
-        const target = e.target;
-        //console.log("scroll: ", target, target.scrollTop);
-        if (target.scrollTop != 0) {
-            if (!currentlyRenderingMails) {
-                currentlyRenderingMails = true;
-                renderMoreAccountMails();
-                currentlyRenderingMails = false;
-            }
+    function recordPointerInteraction() {
+        // The timestamp only guards a five-second refresh delay.
+        if (Date.now() - userHasInteractedWithPopupDate.getTime() >= 200) {
+            userHasInteractedWithPopupDate = new Date();
         }
-    });
+    }
+
+    document.body.addEventListener("pointermove", () => {
+        recordPointerInteraction();
+        if (!mouseHasEnteredPopupAtleastOnce) {
+            mouseHasEnteredPopupAtleastOnce = true;
+            sendMessageToBG("stopAllSounds");
+        }
+    }, {passive: true});
+
+    getInboxScrollTarget().addEventListener("scroll", recordPointerInteraction, {passive: true});
 
     storage.clearCache();
 

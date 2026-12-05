@@ -16,7 +16,7 @@ body {display:block !important;visibility: visible !important;overflow-x:auto}
 
 #cv__cntbt, #lbttb, #mutbt, #cvtbt, #tltbt, /* header */
 #cv__cntbb, #lbttb, #mutbb, #cvtbb, #tltbb /* footer */
- {background:white;border:1px solid #ccc}
+ {background:#fffefa;border:1px solid #dedbd3}
 
 /* body */
 #ad_, #cv_, #er_, #be_, .Hj {xxbackground: #f9f9f9}
@@ -36,9 +36,9 @@ body {display:block !important;visibility: visible !important;overflow-x:auto}
 #views > div[style*="translate3d"] > div:first-child {box-shadow:none;margin-top:-4px;padding-bottom:0;background-color:transparent;border:none}
 #views > div[style*="translate3d"] > div:first-child > div:not(:first-child):not([role="button"]) {top:38px}
 
-#gmailPopupSearch {transition:opacity 0.2s ease-in;opacity:0.2;cursor:pointer}
+#gmailPopupSearch {transition:opacity 0.2s ease-in;opacity:0.6;cursor:pointer;border-radius:4px}
 #gmailPopupSearch:hover {opacity:1}
-#gmailPopupSearch img {height:25px;vertical-align:top}
+#gmailPopupSearch img {height:22px;vertical-align:top}
 
 /* search */
 form[role='search'] {display:none}
@@ -79,6 +79,6 @@ a[onclick="_e(event, 'r')"] {display:none}
     right: auto !important;
 }
 
-#tl_ {background:#f9f9f9dd}
+#tl_ {background:#f7f6f3}
 .Qg.Im {background:transparent}
 .km {background:transparent}

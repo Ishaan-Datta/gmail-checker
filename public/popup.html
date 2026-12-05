@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<html color-scheme="dark">
+<html lang="en">
 <head>
 	<title>Checker Plus for Gmail</title>
 	<meta http-equiv="Content-Type" content="text/html; charset=UTF-8" />
@@ -11,26 +11,13 @@
 	
    	<style>
         :root {
-            --primary-background-color-rgb: 255, 255, 255;
-            --primary-background-color: rgb(var(--primary-background-color-rgb), 1);
-            --secondary-background-color: rgb(var(--primary-background-color-rgb), 0.9);
-			--inbox-mail-action-buttons-position: 14%;
-            --inbox-mail-action-buttons-narrow-position: 10px;
-			--main-box-shadow: none;
-		}
-
-        :root[color-scheme='light'] {
-            --inbox-section-bg-color: #f5f5f5;
+            --mail-hover-color: #ebe7de;
         }
 
-        :root[color-scheme='dark'] {
-            --inbox-section-bg-color: var(--bg-color);
-            --primary-background-color-rgb: 35, 35, 35;
+        :root[color-scheme="dark"] {
+            --mail-hover-color: #3c382f;
         }
 
-  	 	a {color:#3c80f6}
-  	 	a:visited {color:#3f51b5}
-  	 	
   	 	input, textarea, keygen, select {font-size:14px}
   	 	
   	 	.hide {display:none}
@@ -59,81 +46,124 @@
             position: relative;
         }
 
-		html:not(.fromToolbar) .close {display:none}
-        .close {
-            position: absolute;
-            margin: 0;
-            inset-block-start: 0px; /* aug 2026 double scrollbar issue in chrome update, so had to shrink this from -4px to 0px for both lines block & inline */
-            inset-inline-end: 0px;
-            --icon-size: 14px;
-            --icon-only-padding: 5px;
+        .site-header .utility-items {
+            flex: 0 1 auto;
+            flex-wrap: wrap;
+            justify-content: end;
+            gap: 2px;
         }
-   		
-		#inboxSection {
-            background-color: var(--inbox-section-bg-color);
+
+        html:not(.fromToolbar) .close {display:none}
+        .close {--icon-size: 16px}
+
+        #inboxSection {
+            background-color: var(--bg-color);
             display: flex;
             flex-direction: column;
+        }
 
-            .logo-and-title {
-                margin-inline-start: 13px;
-            }
-            .site-header {
-                xxmargin-inline-start: 13px;
-            }
+        .inbox-heading {
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            flex: 0 0 auto;
+            gap: 12px;
+            padding: 10px 16px 12px;
+        }
+
+        .inbox-heading h1 {
+            margin: 0;
+            font-size: 1.75rem;
+            font-weight: 650;
+            line-height: 1.15;
+            letter-spacing: -.045em;
+        }
+
+        #inboxSection:not(:has(.account)) #composeArea,
+        .tabletView .inbox-heading {
+            display: none;
         }
 
         #accounts-and-inbox {
             display: flex;
-            flex-direction: row;
-            height: calc(100vh - 60px); /* required for infinite scrolling - adjust based on header/footer height */
+            flex: 1;
+            min-height: 0; /* keep #inbox as the scrolling element */
+            gap: 12px;
+            padding: 0 16px 12px;
         }
 
         #accountAvatars {
-            padding-block-start: 8px;
-            padding-inline-start: 18px;
-            padding-inline-end: 10px;
             display: none;
             flex-direction: column;
-            gap: 2px;
+            flex: 0 0 auto;
+            gap: 6px;
+            padding-block: 4px;
+            padding-inline: 4px 12px;
+            overflow-y: auto;
+            border-inline-end: 1px solid var(--border-color);
 
             &.visible {
                 display: flex;
             }
         }
 
-		.accountAvatar {
+        .accountAvatar {
             position: relative;
+            flex: 0 0 auto;
             cursor: pointer;
-            margin-bottom: 1px;
+            padding: 3px;
+            border: 1px solid var(--border-color);
+            border-radius: var(--control-radius);
+            background: var(--surface-color);
+
+            &:hover {
+                background-color: var(--selected-color);
+            }
         }
 
         .accountAvatarUnreadCount {
             position: absolute;
-            left: -20%;
-            bottom: 7%;
-            color: var(--text-color);
-            background: var(--primary-background-color);
-            border-radius: 50%;
-            line-height: 11px;
-            padding: 2px 5px;
+            inset-inline-start: 0;
+            inset-block-end: 3px;
+            padding: 0 3px;
+            color: var(--muted-color);
+            background: var(--surface-color);
             border: 1px solid var(--border-color);
-            font-size: x-small;
-        }        
+            border-radius: var(--control-radius);
+            font: 10px/1.2 var(--mono-font);
+        }
+
+        .popup-menu[popover] {
+            box-sizing: border-box;
+            margin-block: 4px;
+            max-block-size: calc(100% - 8px);
+            position-try-order: most-block-size;
+            transition: none;
+        }
 
         .accountOptionsMenu {
             white-space: nowrap;
         }
 
-        #inbox {
-            position: relative; /* for offsetTop purposes in calculating scroll */
-            flex-grow: 1;
-            overflow-y: auto;
+        .inbox-frame {
+            display: flex;
+            flex: 1;
+            min-width: 0;
+            overflow: clip;
+            border-radius: var(--radius);
         }
 
-		#inbox.hasVerticalScrollbars {
-            overflow-y: scroll;
+        #inbox {
+            position: relative;
+            flex: 1;
+            min-width: 0;
+            overflow: hidden auto;
+            scrollbar-width: thin;
+            scrollbar-color: color-mix(in srgb, var(--muted-color), transparent 60%) transparent;
         }
-		
+
+        .mail-load-marker {height: 1px}
+
         .primary-nav {
             display: none;
         }
@@ -203,28 +233,29 @@
 
         #calendar-logo {
             min-width: 70px;
-            color: #333;
-            xxbackground-color: #f6f6f6;
+            color: var(--text-color);
         }
 
         #calendar-logo-month {
-            color: white;
-            background-color: #478afa;
-            border-radius: 5px 5px 0 0;
+            color: var(--button-primary-ink);
+            background-color: var(--button-primary);
+            border-radius: var(--radius) var(--radius) 0 0;
+        }
+
+        #calendar-logo-day,
+        #calendar-logo-weekday {
+            background-color: var(--surface-color);
+            border: 1px solid var(--border-color);
         }
 
         #calendar-logo-day {
-            vertical-align: middle;
-            font-size: 180%;
-            font-weight: bold;
-            background-color: white;
+            border-block-width: 0;
+            font-size: 1.8em;
+            font-weight: 650;
         }
 
         #calendar-logo-weekday {
-            border-top: 1px solid #e5e5e5;
-            background-color: white;
-            border-radius: 0 0 5px 5px;
-            box-shadow: 0 1px 2px rgba(0,0,0,.075);
+            border-radius: 0 0 var(--radius) var(--radius);
         }
 
         #calendar-title {
@@ -236,7 +267,7 @@
         .calendar-labels {
             padding-inline-end: 7px;
             display: inline-block;
-            color: gray;
+            color: var(--muted-color);
             width: 70px
         }
 
@@ -252,149 +283,185 @@
         #calendar-description {
             margin-top: 10px;
             padding: 10px;
-            border-radius: 5px;
-            border: 1px solid #ddd;
+            border-radius: var(--radius);
+            background: var(--surface-color);
+            border: 1px solid var(--border-color);
             overflow-wrap: break-word;
         }
 
-		#tabletViewFrame {
-            display:none;
-            border:none;
-            width:100%;
-            height:536px
-        }
-        @-moz-document url-prefix() {
-            #tabletViewFrame {
-                height: 486px;
-            }
-        }
-		html.hasTabs #tabletViewFrame {height:488px}
-        @-moz-document url-prefix() {
-            html.hasTabs #tabletViewFrame {
-                height: 438px;
-            }
-        }
-		html.tabletView #inbox {display:none}
-
-        #tabletViewWrapper {
+        #tabletViewWrapper,
+        #tabletViewFrame,
+        #tabs {
             display: none;
         }
-        html.tabletView #tabletViewWrapper {display: block; width: 100%}
-		html.tabletView #tabletViewFrame {display: block}
-		
-		#tabs {display:none;width:97%;clear:both;padding-top:10px;margin-bottom:-1px;position: relative}
-		html.tabletView.hasTabs #tabs {display:flex}
-		.tab {display:none;overflow: hidden;text-overflow: ellipsis;margin-right:-1px;white-space:nowrap;width:100px;padding:9px 12px;cursor:pointer;xxborder-top-left-radius:4px;xxborder-top-right-radius:4px;border:1px solid #ccc;background:rgb(243,243,243)}
-		.tab:first-child {xxborder-top-left-radius:5px}
-		.tab:last-child {xxborder-top-right-radius:5px}
-		#tabs.shrink .tab {padding:9px 8px}
-		.tab.visible {display:inline-block}
-		.tab.selected {border-bottom:1px solid white}
-		.tab.selected, .tab:hover {background:white}
-		
-		.accountHeader {
+
+        .tabletView #accounts-and-inbox {padding-block-start: 12px}
+        .tabletView .inbox-frame {display: none}
+        .tabletView #tabletViewWrapper {
+            display: flex;
+            flex: 1;
+            flex-direction: column;
+            min-width: 0;
+        }
+
+        .tabletView #tabletViewFrame {
+            display: block;
+            flex: 1;
+            width: 100%;
+            min-height: 0;
+            box-sizing: border-box;
+            border: 1px solid var(--border-color);
+            background: var(--surface-color);
+        }
+
+        .tabletView.hasTabs #tabs {display: flex}
+        #tabs {
+            position: relative;
+            flex: 0 0 auto;
+            gap: 2px;
+            margin-bottom: 4px;
+        }
+
+        .tab {
+            display: none;
+            overflow: hidden;
+            text-overflow: ellipsis;
+            white-space: nowrap;
+            width: 100px;
+            padding: 7px 10px;
+            border: 1px solid var(--border-color);
+            border-radius: var(--control-radius);
+            background-color: var(--surface-color);
+            color: var(--muted-color);
+            cursor: pointer;
+        }
+
+        #tabs.shrink .tab {padding-inline: 8px}
+        .tab.visible {display: inline-block}
+        .tab:is(.selected, :hover) {
+            background-color: var(--selected-color);
+            color: var(--text-color);
+        }
+
+        .account {
+            border: 1px solid var(--border-color);
+            border-radius: var(--radius);
+            overflow: clip;
+            background: var(--surface-color);
+            transition: opacity 0.15s ease-in-out;
+        }
+
+        .account + .account {margin-block-start: 12px}
+
+        .account:not(.hasUnread) :is(.markAllAsSpamButton, .markAllAsReadButton, .markAllAsRead, .archiveAll) {
+            display: none;
+        }
+
+        .accountHeader {
             display: flex;
             align-items: center;
             justify-content: space-between;
+            gap: 4px;
+            min-height: 43px;
+            padding: 4px 8px;
+            /* The account clips its own corners. A sticky header must cover the rows behind it. */
+            background-color: var(--bg-light-color);
+            color: var(--text-color);
+            font-weight: 650;
         }
 
-		.account {transition:opacity 0.15s ease-in-out}
-        .account:not(.hasUnread) .markAllAsSpamButton,
-		.account:not(.hasUnread) .markAllAsReadButton,
-        .account:not(.hasUnread) .markAllAsRead {display:none}
-		.account:not(.hasUnread) .archiveAll {display:none}
-		.account:not(.hasMail) .accountHeader {margin-bottom:3px}
-		.accountHeader {
-            font-size: 1.2em;
+        /* Account colors are applied inline and still determine foreground contrast. */
+        .accountHeader[style*="background-color"] {
+            --icon-color: #24231f;
+            color: #24231f;
         }
-		@media (max-resolution: 1.5dppx) {
-			.accountHeader.sticky {
+
+        .accountHeader.dark-bg[style*="background-color"] {
+            --icon-color: #fff;
+            color: #fff;
+        }
+
+        .accountActions {
+            display: flex;
+            align-items: center;
+        }
+
+        .accountActions j-button:hover {
+            background-color: color-mix(in srgb, currentColor 15%, transparent);
+        }
+
+        .account.hasMail .accountHeader {
+            border-bottom: 1px solid var(--border-color);
+        }
+
+        @media (max-resolution: 1.5dppx) {
+            .accountHeader.sticky {
                 position: sticky;
                 top: 0;
-                left: 0;
-                z-index: 1
+                z-index: 1;
             }
-		}
-		.accountTitleArea {
+        }
+
+        .accountTitleArea {
             cursor: pointer;
             position: relative;
-            min-width: 0; /* min-width patch for ellipsis on long email refer to https://css-tricks.com/flexbox-truncated-text/ */
+            gap: 4px;
+            min-width: 0;
         }
 
-        .accountTitleArea:has(.accountPhoto[hidden]) {
-            margin-inline-start: 9px;
-            padding: 12px 0;
+        .accountTitle {
+            overflow: hidden;
+            text-overflow: ellipsis;
+            white-space: nowrap;
         }
 
-		.accountTitle, .unreadCount {margin-top:-3px}
-		.accountTitle {overflow-x: hidden;text-overflow: ellipsis}
-		.unreadCount {margin-inline-start:4px;margin-inline-end:4px}
+        .unreadCount {
+            flex: 0 0 auto;
+            margin-inline: 3px;
+            padding: 1px 4px;
+            border: 1px solid color-mix(in srgb, currentColor, transparent 72%);
+            border-radius: var(--control-radius);
+            font: 0.75rem/1.25 var(--mono-font);
+        }
 
-        .accountHeader,
         .accountErrorWrapper {
-            margin: 0 11px 11px 11px;
-        }
-		.accountHeader {
-            height:17px !important;
-        }
-        
-		.accountErrorWrapper {
-            background:red;
-            color:white;
-            margin-bottom: 16px;
-            border-radius: 0px 0px 10px 10px;
-        }
-		.accountError {padding:4px}
-
-        body.popup .accountHeader {
-            background-color: var(--primary-background-color);
-            color: black;
-        }
-        body.popup .accountHeader j-button {
-            --icon-color: black;
-        }
-        body.popup .accountHeader.dark-bg {
-            color: white;
-        }
-        body.popup .accountHeader.dark-bg j-button {
-            --icon-color: white;
+            padding: 6px 10px;
+            border-top: 1px solid var(--border-color);
+            background: var(--error-bg-color);
+            color: var(--error-color);
         }
 
-		.mail {
-            background-color: var(--secondary-background-color);
+        .accountError {overflow-wrap: anywhere}
+
+        .mail {
             position: relative;
+            margin: 0;
+            padding: 13px 10px;
+            border-inline-start: 2px solid transparent;
+            border-bottom: 1px solid var(--border-color);
+            background-color: var(--surface-color);
             cursor: pointer;
-            margin: 11px;
         }
 
-        :root[color-scheme='light']:not(.dark-background) {
-            --main-box-shadow: 0px 0px 20px 0px rgb(219 219 219 / 50%);
+        .mail:last-child {border-bottom: 0}
+        .mail.unread {
+            border-inline-start-color: var(--button-primary);
+            background-color: color-mix(in srgb, var(--selected-color) 36%, var(--surface-color));
         }
 
-        .mail,
-        .accountHeader {
-            border-radius: 26px;
-            padding: 15px;
-            box-shadow: var(--main-box-shadow);
+        .mail:hover {background-color: var(--mail-hover-color)}
+        .mail.active {box-shadow: inset 0 0 0 1px var(--muted-color)}
+        .cozy .mail {padding-block: 10px}
+        .compact .mail {padding-block: 7px}
+
+        .mail .star {
+            --icon-size: 16px;
+            --icon-only-padding: 4px;
         }
 
-		.cozy {
-            & .mail,
-            & .accountHeader,
-            & .accountErrorWrapper {
-                padding: 12px;
-            }
-		}
-		.compact {
-            & .mail,
-            & .accountHeader,
-            & .accountErrorWrapper {
-                padding: 9px;
-            }
-        }
-
-        .mail.active {
-            box-shadow: 0 0 0 1px var(--border-color);
+        :is(.cozy, .compact) .mail .snippet {
+            white-space: nowrap;
+            text-overflow: ellipsis;
         }
 
         .mail.swiping::before, .mail.swiping::after {
@@ -424,18 +491,30 @@
         }
 
         .contactPhoto {
-            width: 40px;
-            height: 40px;
+            --icon-padding: 0;
+            width: 32px;
+            height: 32px;
+            flex-shrink: 0;
+        }
+
+        .mail .contactPhoto {
+            box-sizing: border-box;
+            border: 1px solid var(--border-color);
+            border-radius: var(--control-radius);
+            background: var(--bg-light-color);
         }
 
         .accountHeader .accountPhoto,
         .contactPhoto {
-            margin-inline-end: 16px;
-            --j-icon-img-border-radius: 50%;
+            margin-inline-end: 10px;
+            --j-icon-img-border-radius: var(--control-radius);
         }
+
+        .accountAvatar .accountPhoto {border-radius: var(--control-radius)}
+        .accountAvatar img {display: block}
 		
-		.showTrimmedContent {-webkit-user-select: none;text-align:center;padding:0px 1px;cursor:pointer;margin-top:10px;color:#8E8E8E;background-color: #f1f1f1;border: 1px solid #ddd;clear: both;line-height:0px;outline:none;font-size:15px;height:9px;width:15px;overflow:hidden !important}
-		.showTrimmedContent:hover {background-color:#d8d8d8;color:black}
+		.showTrimmedContent {-webkit-user-select: none;text-align:center;padding:0px 1px;cursor:pointer;margin-top:10px;color:var(--muted-color);background-color:var(--bg-light-color);border:1px solid var(--border-color);clear: both;line-height:0px;outline:none;font-size:15px;height:9px;width:15px;overflow:hidden !important}
+		.showTrimmedContent:hover {background-color:var(--selected-color);color:var(--text-color)}
 		
 		.message .snippet {white-space:nowrap;text-overflow:ellipsis;overflow:hidden}
 
@@ -469,18 +548,14 @@
         .green-star {--icon-color: green}
         .purple-star {--icon-color: purple}
 
-        .mail.mail:not(.unread) {
-            background-color: rgb(var(--primary-background-color-rgb), 0.35);
+        .mail .sender, .mail .date {color: var(--muted-color)}
+        .mail .date {font: 0.75rem/1.2 var(--mono-font)}
+        .mail .subject {font-size: 0.9375rem}
+        .mail.unread :is(.sender span.unread, .subject) {
+            color: var(--text-color);
+            font-weight: 650;
         }
-		
-		.mail.unread {
-            .sender span.unread,
-            .subject,
-            .date {
-                font-weight: bold;
-            }
-        }
-		
+
 		.mail.unread .markAsUnread {display:none}
 		.mail:not(.unread) .markAsRead {display:none}
         .mail.is-spam .markAsSpam {display: none}
@@ -492,24 +567,29 @@
             min-height: 330px;
         }
 		
-		.label {
-            xxmargin-inline-start: 7px;
-            xxmargin-bottom: 5px;
-            background-color: var(--bg-light-color-hover);
-            xxborder: 1px solid lightgray;
-            white-space:nowrap;
-            font-size:0.9em;
-            border-radius:5px;
+        .label {
+            background-color: var(--bg-light-color);
+            box-shadow: inset 0 0 0 1px var(--border-color);
+            white-space: nowrap;
+            font-size: 0.8em;
+            border-radius: var(--control-radius);
         }
-		
-        .labelName,
-        .removeLabel {xxheight:1.5em;padding:1px 5px}
 
-		#inbox .labelName {border-radius:5px}
-		#openEmailLabels .labelName {border-radius:5px 0 0 5px}
-		#openEmailLabels .removeLabel {border-radius:0 5px 5px 0}
-		.removeLabel {cursor:pointer}
-		.removeLabel:hover {background-color:rgb(102, 102, 102) !important;color:rgb(221, 221, 221) !important}
+        .labelName, .removeLabel {padding: 1px 5px}
+        #inbox .labelName {border-radius: var(--control-radius)}
+        #openEmailLabels .labelName {
+            border-start-start-radius: var(--control-radius);
+            border-end-start-radius: var(--control-radius);
+        }
+        #openEmailLabels .removeLabel {
+            border-start-end-radius: var(--control-radius);
+            border-end-end-radius: var(--control-radius);
+            cursor: pointer;
+        }
+        .removeLabel:hover {
+            background-color: var(--button-primary) !important;
+            color: var(--button-primary-ink) !important;
+        }
 		
 		.moveLabel,
         .changeLabel {
@@ -530,10 +610,6 @@
             white-space: nowrap;
         }
 
-        #openEmailSection {
-            xxbackground-color: var(--bg-color);
-        }
-
         #openEmailSection header {
             transition: box-shadow 0.2s ease;
         }
@@ -545,17 +621,16 @@
         #openEmailSectionLayout {
             display: flex;
             flex-direction: column;
-            height: 100vh; /* Example height */
+            height: 100vh;
+            background-color: var(--surface-color);
+
             header, footer {
-                /* 3. These divs will take their required content height */
                 flex-shrink: 0;
             }
 
             #openEmail {
-                flex-grow: 1;
-                /* 5. The Critical Fix: Prevents content from pushing the container's height */
-                xxflex-shrink: 1;
-                xxflex-basis: auto; /* You can use flex-basis: 0; for a more explicit fix */
+                flex: 1;
+                min-height: 0;
                 overflow-y: auto;
             }
         }
@@ -565,23 +640,29 @@
 		
 		#openEmail {padding-top:13px;xxoverflow-x:auto;xxoverflow-y:hidden} /* overflow-y hidden because when using highlighter and changing the .html it would get scrollbar?? */
         #openEmail:focus {outline:none}
-		.openEmailSubject {font-size:1.5em;cursor:pointer}
+        .openEmailSubject {
+            font-size: 1.4rem;
+            font-weight: 650;
+            line-height: 1.2;
+            letter-spacing: -.025em;
+            cursor: pointer;
+        }
 		#openEmailLabels {margin-inline-end:8px}
 		#openEmail .labels {margin-inline-start:10px}
 		#openEmailHeader {padding:0 0 13px 22px}
 		.rtl #openEmailHeader {padding:0 22px 13px 0}
-		.openEmailSender {font-size:1.2em}
+		.openEmailSender {font-weight: 650}
 		.openEmailSenderEmailAddress {
             display: inline-block;
             vertical-align: bottom;
-            color:gray;
-            margin-inline-start:5px;
+            color: var(--muted-color);
+            margin-inline-start: 5px;
             text-overflow: ellipsis;
             overflow: hidden;
             max-width: 80%;
             white-space: nowrap;
         }
-		.to {color:gray}
+		.to {color: var(--muted-color)}
 		.sender, .to, .subject {white-space: nowrap;text-overflow: ellipsis;overflow: hidden}
         .sender, .to-wrapper, .subject {margin-inline-end: 10%}
 
@@ -591,27 +672,8 @@
             margin-inline-start: 2px;
         }
 
-        .mail:hover .sender {margin-inline-end: 40%}
-
-        @media screen and (max-width: 500px) {
-            .mail:hover .sender {margin-inline-end: 75%}
-
-            .mail:hover .date {
-                display: none;
-            }
-
-            .inboxMailActionButtons {
-                right: var(--inbox-mail-action-buttons-narrow-position) !important;
-            }
-
-            .rtl .inboxMailActionButtons {
-                left: var(--inbox-mail-action-buttons-narrow-position) !important;
-                right: auto !important;
-            }
-        }
-
 		.snippet {
-            color: gray;
+            color: var(--muted-color);
             overflow-x: hidden;
             align-self: start;
         }
@@ -630,7 +692,7 @@
         }
 
         #translate-button {
-            font-size: 10px;
+            font-size: 13px;
         }
 
         #translation-options-button,
@@ -762,14 +824,14 @@
         }
 		
 		#messageExpander {cursor:pointer;position:relative}
-		#messageExpander::before, #messageExpander::after {content: ' ';border-top: 1px solid #e5e5e5;position: absolute;left: 0;line-height: 0;right: 0}
+		#messageExpander::before, #messageExpander::after {content: ' ';border-top: 1px solid var(--border-color);position: absolute;left: 0;line-height: 0;right: 0}
    		#messageExpander::before {top: 18px}
   		#messageExpander::after {top: 21px}	
 		#messagesHidden {
-            background-color: #fff;
-            color: #999;
-            border: 1px solid #cacaca;
-            border-radius: 50%;
+            background-color: var(--surface-color);
+            color: var(--muted-color);
+            border: 1px solid var(--border-color);
+            border-radius: var(--radius);
             box-sizing: border-box;
             height: 40px;
             line-height: 40px;
@@ -783,10 +845,11 @@
 		#replyArea {
             padding: 5px;
             border-top: 1px solid var(--border-color);
+            background-color: var(--surface-color);
             cursor: text;
 
             #replyTo {
-                color: #888;
+                color: var(--muted-color);
                 display: none;
                 margin: 0 12px 7px 0;
                 overflow: hidden;
@@ -820,7 +883,6 @@
         }
         #replyArea .sendButtons #sendAndArchive,
         #replyArea .sendButtons #sendAndDelete {
-            --icon-color: white;
             --icon-padding: 0 3px;
         }
 		
@@ -828,7 +890,7 @@
 
 		#replyArea.clicked,
         #replyArea:hover {
-            background-color: var(--bg-color);
+            background-color: var(--bg-light-color);
         }
 
         #replyArea.clicked #reply-textarea-wrapper {display: block}
@@ -886,22 +948,32 @@
             gap: 5px;
         }
 		
-		#composeArea {position:fixed;right:30px;bottom:20px;z-index:2}
-		.rtl #composeArea {right:auto;left:30px}
-
-		#compose {
-            background-color: var(--secondary-background-color);
-            box-shadow: 0 0 6px rgba(0, 0, 0, .16), 0 6px 12px rgb(0 0 0 / 15%);
-            padding: 8px;
+        #composeArea {gap: 4px}
+        #quickContact {
+            display: inline-grid;
+            place-items: center;
+            padding: 2px;
+            border: 1px solid var(--border-color);
+            border-radius: var(--control-radius);
+            background: var(--surface-color);
+            cursor: pointer;
+        }
+        #quickContact:hover {background: var(--bg-light-color-hover)}
+        #quickContactPhoto.contactPhoto {
+            display: block;
+            width: 28px;
+            height: 28px;
+            margin: 0;
+            border-radius: var(--control-radius);
         }
 
-		#quickContact {cursor:pointer;transform:scale(0.5);height:0;opacity:0;transition: all 150ms ease-out}
-		#quickContactPhoto.contactPhoto {margin:10px;width:40px;height:40px;border-radius:50%}
-		#quickContactPhoto:hover {box-shadow:0 0 6px rgba(0,0,0,.16),0 6px 12px rgba(0,0,0,.32)}
-		#composeArea:hover #quickContact {transform:scale(1);height:auto;opacity:1}
-		#composeArea:hover #compose {margin-top:5px}
-		
-		#composeArea j-tooltip {white-space:nowrap}
+        #composeArea j-tooltip {white-space: nowrap}
+
+        .dnd-enabled .dnd,
+        .dnd-enabled .dndOff {
+            border-radius: var(--control-radius);
+            background: var(--selected-color);
+        }
 
         #compose-footer {
             position: fixed;
@@ -912,26 +984,25 @@
             border: 1px solid var(--border-color);
         }
 		
-		.inboxMailActionButtons {
-			opacity: 0;
-			position: absolute;
-			top: 0;
-			right: var(--inbox-mail-action-buttons-position); /* used to be 90px */
-			transition: opacity 150ms ease-out;
-			white-space: nowrap;
-		}
-		
-		.rtl .inboxMailActionButtons {
-			left: var(--inbox-mail-action-buttons-position);
-			right: auto;
-		}
-		
-		.mail:hover .inboxMailActionButtons {opacity:1}
-		xx.mail:hover .attachment-icon {opacity:0}
+        .inboxMailActionButtons {
+            position: absolute;
+            inset-block-start: 4px;
+            inset-inline-end: 8px;
+            display: flex;
+            flex-wrap: wrap;
+            justify-content: end;
+            max-width: calc(100% - 16px);
+            border: 1px solid var(--border-color);
+            border-radius: var(--control-radius);
+            background: var(--surface-color);
+            visibility: hidden;
+        }
+
+        .mail:is(:hover, :focus-within) .inboxMailActionButtons {visibility: visible}
 
 		.eom {margin-left:5px;font-size: x-small;color:#ccc;font-family: arial,sans-serif}
 
-		.filesSep {background:#eee;line-height:1px;margin:12px 0}
+		.filesSep {background: var(--border-color);line-height:1px;margin:12px 0}
 		.attachmentsWrapper {margin-top:15px}
 		.attachment {
             position:relative;
@@ -942,9 +1013,11 @@
 		.downloadIcon {color:gray}
 		.filename {margin:0 8px}
 
-		.showMoreEmails {
-            text-align:center;
-            margin-bottom: 10px;
+        .showMoreEmails {
+            padding: 3px 8px;
+            border-top: 1px solid var(--border-color);
+            background: var(--bg-light-color);
+            text-align: center;
         }
 		
         #audio-attachment:focus-visible,
@@ -1072,7 +1145,7 @@
                     <div class="header-start">
                         <j-button class="side-rail-button" icon="menu" aria-label="Open menu" hidden></j-button>
                         <div class="logo-and-title">
-                            <img class="logo" src="/images/icons/icon_64.png"/>
+                            <span class="product-mark" aria-hidden="true"></span>
                             <a main-title href="#">Checker Plus for Gmail</a>
                         </div>
                     </div>
@@ -1084,27 +1157,16 @@
                     </nav>
                     
                     <div class="utility-items">
-                        <j-button id="refresh" icon="refresh" msgTitle="refresh"></j-button>
-                        <j-button id="maximize" icon="open-in-browser" msgTitle="openGmailTab"></j-button>
-                        <j-button id="mainOptions" icon="more-vert" msgTitle="options" popovertarget-id="options-menu"></j-button>
-                        <j-listbox id="options-menu" popover>
-                            <j-icon-item class="options">
-                                <j-icon icon="settings"></j-icon>
-                                <span msg="options"></span>
-                            </j-icon-item>
-                            <j-item class="separator" disabled></j-item>
-
+                        <j-button id="refresh" icon="refresh" msgTitle="refresh" aria-label="Refresh"></j-button>
+                        <j-button id="maximize" icon="open-in-browser" msgTitle="openGmailTab" aria-label="Open Gmail"></j-button>
+                        <j-button class="dnd" icon="do-not-disturb" msgTitle="doNotDisturb" aria-label="Do not disturb"></j-button>
+                        <j-button class="dndOff" icon="do-not-disturb-off" msgTitle="turnOff" aria-label="Turn off Do Not Disturb" hidden></j-button>
+                        <j-button class="options" icon="tune" msgTitle="options" aria-label="Settings"></j-button>
+                        <j-button id="mainOptions" icon="more-vert" title="More actions" aria-label="More actions" popovertarget-id="options-menu"></j-button>
+                        <j-listbox id="options-menu" class="popup-menu" popover>
                             <j-icon-item class="switchView">
                                 <j-icon icon="inbox"></j-icon>
                                 <span class="switchViewLabel" msg="switchToInbox"></span>
-                            </j-icon-item>
-                            <j-icon-item class="dnd">
-                                <j-icon icon="remove-circle"></j-icon>
-                                <span msg="doNotDisturb"></span>
-                            </j-icon-item>
-                            <j-icon-item class="dndOff">
-                                <j-icon icon="remove-circle-outline"></j-icon>
-                                <span msg="turnOff"></span>
                             </j-icon-item>
                             <j-icon-item class="popout">
                                 <j-icon icon="open-in-new"></j-icon>
@@ -1120,22 +1182,34 @@
                             </j-icon-item>
 
                         </j-listbox>
+                        <j-button class="close" icon="close" aria-label="Close"></j-button>
                     </div>
-                    <j-button class="close" icon="close"></j-button>
                 </div>
             </header>
+
+            <div class="inbox-heading">
+                <h1 msg="inbox">Inbox</h1>
+                <div id="composeArea" class="layout horizontal center">
+                    <button id="quickContact" type="button" aria-label="Quick compose" hidden>
+                        <img id="quickContactPhoto" class="contactPhoto" src="images/noPhoto.svg" alt="">
+                    </button>
+                    <j-tooltip id="quickContactLabel" for="quickContact" position="end" animation-delay="0" msg="quickComposeEmail"></j-tooltip>
+                    <j-button id="compose" class="colored" icon="add" msg="compose">Compose</j-button>
+                </div>
+            </div>
 
             <div id="accounts-and-inbox">
 
                 <div id="accountAvatars">
                     <template id="accountAvatarTemplate">
-                        <div class="accountAvatar">
-                            <img class="accountPhoto"></img>
-                            <div class="accountAvatarUnreadCount">0</div>
-                        </div>
+                        <button class="accountAvatar" type="button">
+                            <img class="accountPhoto" alt="">
+                            <span class="accountAvatarUnreadCount">0</span>
+                        </button>
                     </template>
                 </div>
 
+                <div class="inbox-frame">
                 <div id="inbox">
                     <template id="accountTemplate">
                         <div class="account">
@@ -1145,7 +1219,7 @@
                                     <div class="accountTitle"></div>
                                     <div class="unreadCount"></div>
                                 </div>
-                                <div>
+                                <div class="accountActions">
                                     <j-button class="archiveAll" icon="archive" msgTitle="archiveAll" hidden></j-button>
                                     <j-button class="markAllAsSpamButton" icon="report" msgTitle="markAllAsSpam" hidden></j-button>
                                     <j-button class="markAllAsReadButton" icon="drafts" msgTitle="markAllAsRead"></j-button>
@@ -1155,7 +1229,7 @@
                                 </div>
                             </div>
 
-                            <j-listbox id="will_be_replaced" class="accountOptionsMenu" popover>
+                            <j-listbox id="will_be_replaced" class="accountOptionsMenu popup-menu" popover>
                                 <j-icon-item class="sendPageLink">
                                     <j-icon icon="link"></j-icon>
                                     <span msg="sendPageLinkTitle"></span>
@@ -1249,14 +1323,7 @@
                             </div>
                         </div>
                     </template>
-                    <div id="composeArea" class="layout vertical center">
-                        <div id="quickContact">
-                            <img id="quickContactPhoto" class="contactPhoto" src="images/noPhoto.svg" />
-                        </div>
-                        <j-tooltip id="quickContactLabel" for="quickContactPhoto" position="end" animation-delay="0" msg="quickComposeEmail"></j-tooltip>
-                        <j-button id="compose" src="images/google-plus-sign.svg" class="filled"></j-button>
-                        <j-tooltip id="composeTooltip" for="compose" position="end" animation-delay="0" msg="compose"></j-tooltip>
-                    </div>
+                </div>
                 </div>
                 <div id="tabletViewWrapper">
                     <div id="tabs"></div>
@@ -1295,7 +1362,7 @@
                             <j-button id="print" msgTitle="print" icon="print"></j-button>
 
                             <j-button id="openEmailOptions" icon="more-vert" msgTitle="options" popovertarget-id="open-email-options-dropdown"></j-button>
-                            <j-listbox id="open-email-options-dropdown" popover>
+                            <j-listbox id="open-email-options-dropdown" class="popup-menu" popover>
                                 <j-icon-item id="menu-move-label"><j-icon icon="moveFolderIcon"></j-icon><span msg="moveLabel">moveLabel</span></j-icon-item>
                                 <j-icon-item id="changeLabels"><j-icon icon="label"></j-icon><span msg="changeLabels">changge labels</span></j-icon-item>
                                 <j-icon-item id="markAsSpam-menu-item"><j-icon icon="report"></j-icon><span msg="reportSpam">reportSpam</span></j-icon-item>
@@ -1404,9 +1471,9 @@
                             <j-button id="add-reaction" icon="tag-faces" msgTitle="addReaction" popovertarget-id="emoji-popover"></j-button>
                         </div>
                         <div class="sendButtons layout vertical">
-                            <j-button id="send" class="colored sendButton" class="filled" icon="send" button-look></j-button>
-                            <j-button id="sendAndArchive" class="colored sendButton" hidden class="filled">send and archive</j-button>
-                            <j-button id="sendAndDelete" class="colored sendButton" hidden class="filled">send and delete</j-button>
+                            <j-button id="send" class="colored sendButton" icon="send" button-look></j-button>
+                            <j-button id="sendAndArchive" class="colored sendButton" hidden>send and archive</j-button>
+                            <j-button id="sendAndDelete" class="colored sendButton" hidden>send and delete</j-button>
                         </div>
                     </div>
                 </footer>

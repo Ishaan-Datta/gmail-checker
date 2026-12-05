@@ -27,7 +27,6 @@ docReady(() => {
 
     const clipboardIcon = document.getElementById("clipboard-icon");
     if (clipboardIcon) {
-        clipboardIcon.style.display = "block";
         clipboardIcon.classList.add("flash");
     }
 

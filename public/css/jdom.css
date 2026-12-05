@@ -2,71 +2,66 @@
     color-scheme: light;
     interpolate-size: allow-keywords;
 
+    --ui-font: "Helvetica Neue", Arial, system-ui, sans-serif;
+    --mono-font: ui-monospace, "SFMono-Regular", Consolas, monospace;
+    --radius: 5px;
+    --control-radius: 4px;
     --site-header-padding-block: 10px;
     --dialog-max-height: 75vh;
 
-    --z-index-non-modal-dialog: 10000; /* cause popover in fullcalendar uses z-index 9999 */
+    --z-index-non-modal-dialog: 10000;
     --z-index-progressbar: 30000;
 
-    --header-bg-color: rgb(63, 81, 181);
-    --header-color: white;
+    --bg-color: #f7f6f3;
+    --surface-color: #fffefa;
+    --bg-light-color: #f0efeb;
+    --bg-light-color-hover: #f2f1ec;
+    --selected-color: #ebe9e2;
+    --text-color: #1d1c19;
+    --muted-color: #615e56;
+    --border-color: #dedbd3;
+    --separator-color: var(--border-color);
+    --error-color: #902c23;
+    --error-bg-color: #f9e9e4;
 
-    --text-color: #333;
-    --bg-color: white;
-    --bg-light-color: rgb(250, 250, 250);
-    --bg-light-color-hover: #eaeaea;
+    --header-bg-color: var(--surface-color);
+    --header-color: var(--text-color);
+    --button-primary: #24231f;
+    --button-primary-ink: #fff;
+    --button-text-color: var(--text-color);
 
-    --border-color: #ccc; /* in gmail was this #eaeaea; */
+    --input-font-size: 14px;
+    --input-bg-color: var(--surface-color);
+    --input-focus-color: var(--text-color);
+    --focus-visible-color: #665a42;
+    --input-border-radius: var(--control-radius);
+    --checkbox-radio-bg-color: var(--button-primary);
 
-    --button: #2282e8;
-    --button-primary: #2f67a2;
-    --button-text-color: #0b57d0;
-
-    --input-font-size: 16px;
-    --input-bg-color: white;
-    --focus-visible-color: dodgerblue;
-    --input-focus-box-shadow: 0 0 5px rgba(37, 99, 235, 0.5);
-    --input-border-radius: 8px;
-
-    --default-icon-color: #49454f;
-    --light-theme-icon-color: var(--default-icon-color);
-    --dark-theme-icon-color: #ccc;
-
-    --icon-color: var(--light-theme-icon-color);
-
-    --separator-color: #ddd;
+    --default-icon-color: var(--muted-color);
+    --icon-color: var(--default-icon-color);
+    --icon-invert: none;
+    --inverted-spin-button-filter: none;
+    --link-color: #5e4d33;
 }
-:root[color-scheme='dark'], .apply-dark-theme { /* note that color-scheme in dom cannot be empty for this logic to work */
+
+/* The light and dark palettes also apply to themed sections inside a page. */
+:root:not([color-scheme]), :root[color-scheme="dark"], .apply-dark-theme {
     color-scheme: dark;
-    
-    --text-color: #ddd;
-    --bg-color: #131314;
-    --bg-light-color: #222;
-    --bg-light-color-hover: #333;
-
-    --border-color: #555;
-
-    --button-text-color: #a8c8ff;
-
-    --input-bg-color: #1a1a1a;
-    --input-focus-color: white;
-
-    --checkbox-radio-bg-color: #a8c7fa;
-
-    --default-icon-color: var(--dark-theme-icon-color);
-    --icon-color: var(--dark-theme-icon-color);
+    --bg-color: #21201d;
+    --surface-color: #272622;
+    --bg-light-color: #2e2c27;
+    --bg-light-color-hover: #35332d;
+    --selected-color: #3d3a31;
+    --text-color: #f2eee6;
+    --muted-color: #c1baac;
+    --border-color: #484338;
+    --error-color: #ffc0b4;
+    --error-bg-color: #442c27;
+    --button-primary: #ece6d9;
+    --button-primary-ink: #26231d;
+    --focus-visible-color: #d2be95;
     --icon-invert: invert(1);
-
-    --separator-color: #444;
-
-    --link-color: #3c80f6;
-
-    dialog {
-        background: var(--bg-light-color);
-        color: var(--text-color);
-        border: 1px solid var(--separator-color);
-    }
-
+    --link-color: #e2ceaa;
     --inverted-spin-button-filter: invert(1);
 }
 
@@ -77,27 +72,12 @@
 ::-webkit-scrollbar-thumb {
     border: none;
     box-shadow: none;
-    background: #dadce0;
-    border-radius: 8px;
+    background: color-mix(in srgb, var(--muted-color), transparent 65%);
+    border-radius: var(--control-radius);
     min-height: 40px;
 }
 :hover::-webkit-scrollbar-thumb {
-    background: #bdc1c6 !important;
-}
-:hover::-webkit-scrollbar-thumb:hover {
-    background: #aaa !important;
-}
-
-header[no-bg-color] {
-    --header-bg-color: transparent;
-    --header-color: var(--text-color);
-    --icon-color: var(--text-color);
-}
-header:not([no-bg-color]) {
-    --icon-color: var(--dark-theme-icon-color);
-    [popover] { /* revert to original theme icon color */
-        --icon-color: var(--default-icon-color);
-    }
+    background: color-mix(in srgb, var(--muted-color), transparent 45%);
 }
 
 body {
@@ -106,9 +86,42 @@ body {
     color: var(--text-color);
 }
 
-body, textarea {
-    font-size: medium;
-    font-family: -apple-system, BlinkMacSystemFont, "Roboto Flex", "Segoe UI", "Helvetica Neue", Arial, sans-serif;
+body {
+    font: 15px/1.45 var(--ui-font);
+}
+
+button, input, select, textarea {
+    font-family: inherit;
+}
+
+:focus-visible {
+    outline: 2px solid var(--focus-visible-color);
+    outline-offset: 2px;
+}
+
+.action-button {
+    min-height: 36px;
+    padding: 6px 12px;
+    border: 1px solid var(--border-color);
+    border-radius: var(--control-radius);
+    background: var(--surface-color);
+    color: var(--text-color);
+    font: 600 14px/1.35 var(--ui-font);
+    cursor: pointer;
+}
+
+.action-button:hover {
+    background: var(--bg-light-color-hover);
+}
+
+.action-button.primary {
+    border-color: var(--button-primary);
+    background: var(--button-primary);
+    color: var(--button-primary-ink);
+}
+
+.action-button.primary:hover {
+    background: color-mix(in srgb, var(--button-primary), var(--surface-color) 12%);
 }
 
 .widget body {
@@ -135,7 +148,10 @@ label:has(input[type="checkbox"][mustDonate]) {
 
 [main-title] {
     pointer-events: auto;
-    font-size: 20px;
+    color: var(--header-color);
+    font-size: 14px;
+    font-weight: 680;
+    letter-spacing: -0.02em;
 
     &:hover {
         text-decoration: none;
@@ -321,12 +337,12 @@ label:has(input[type="checkbox"][mustDonate]) {
         margin: 0;
     }
     j-button:first-of-type {
-        border-start-start-radius: 20px;
-        border-end-start-radius: 20px;
+        border-start-start-radius: var(--control-radius);
+        border-end-start-radius: var(--control-radius);
     }
     j-button:last-of-type, .last-visible {
-        border-start-end-radius: 20px;
-        border-end-end-radius: 20px;
+        border-start-end-radius: var(--control-radius);
+        border-end-end-radius: var(--control-radius);
     }
 }
 
@@ -346,10 +362,9 @@ label {
         align-items: flex-start;
 
         .label-text {
-            margin-inline-start: 3px;
-            font-size: small;
-            opacity: 0.7;
-            color: var(--text-color); /* v2 had to put it back cause issue with dropdown inside header area of screenshot ext. v1 commented since moving stuff into [color-scheme] */
+            margin-block-end: 3px;
+            color: var(--muted-color);
+            font-size: 0.875em;
         }
     }
 }
@@ -375,15 +390,15 @@ label {
     }
 
     .j-toast {
-        color: light-dark(black, white);
-        background-color: light-dark( #f0f0f0, #323232);
+        color: var(--text-color);
+        background-color: var(--surface-color);
         padding-top: 6px;
         padding-bottom: 6px;
         padding-inline-start: 18px;
         padding-inline-end: 4px;
-        box-shadow: 0 2px 8px rgba(0,0,0,0.25);
-        border: 1px solid rgba(255,255,255,0.05);
-        border-radius: 4px;
+        box-shadow: 0 6px 20px #0002;
+        border: 1px solid var(--border-color);
+        border-radius: var(--radius);
         opacity: 0;
         transition: opacity 0.2s cubic-bezier(.4,0,.2,1);
         display: flex;
@@ -440,7 +455,6 @@ textarea,
     &:focus-visible:not([no-outline]) {
         border-color: transparent;
         outline: 2px solid var(--focus-visible-color);
-        box-shadow: var(--input-focus-box-shadow);
     }
 }
 
@@ -549,13 +563,17 @@ input[type="radio"] {
     margin-bottom: 3px;
 }
 
+input:is([type="checkbox"], [type="radio"], [type="range"]) {
+    accent-color: var(--checkbox-radio-bg-color);
+}
+
 input[type="range"] {
     cursor: pointer;
 }
 
 [color-scheme='dark'] input:is([type="checkbox"], [type="radio"]) {
     appearance: none;
-    border: 1px solid #666;
+    border: 1px solid var(--muted-color);
 
     &:checked {
         border-color: transparent;
@@ -600,27 +618,23 @@ input[type="range"] {
 
 select.selectedcontent-added {
     appearance: base-select;
-    background-color: unset;
+    background-color: var(--input-bg-color);
 }
 
 select {
     appearance: none;
-    background-color: var(--bg-color); /* commented for gmail options - looks fine within fieldset */
-    padding: 6px 3px;
-    border-radius: 5px 5px 0 0;
-    border: none;
-    border-bottom: 1px solid var(--border-color);
+    background-color: var(--input-bg-color);
+    padding: 6px 9px;
+    min-height: 34px;
+    box-sizing: border-box;
+    border-radius: var(--control-radius);
+    border: 1px solid var(--border-color);
     cursor: pointer;
     overflow: hidden;
     white-space: nowrap;
 
     &:hover {
-        border-color: #999;
-    }
-
-    &:focus-visible {
-        border-end-start-radius: 5px;
-        border-end-end-radius: 5px;
+        border-color: var(--muted-color);
     }
 
     hr {
@@ -679,7 +693,7 @@ select:hover {
 }
 
 select::picker-icon {
-    color: #999999;
+    color: var(--muted-color);
     xxtransform-origin: 5px 10px; /* v2 commented cause of base-select v1 patch when inside display flex container ie. .option-group */
     xxtransition: 0.4s rotate; /* commented cause too flashy */
 }
@@ -699,9 +713,9 @@ select:open::picker-icon {
 }
 
 fieldset, .card {
-    border-radius: 10px;
-    border: 1px solid color-mix(in srgb, var(--bg-light-color), var(--text-color) 10%);
-    background-color: var(--bg-light-color);
+    border-radius: var(--radius);
+    border: 1px solid var(--border-color);
+    background-color: var(--surface-color);
 }
 
 fieldset {
@@ -712,11 +726,11 @@ fieldset {
         margin-top: 0;
     }
 
-legend {
-    opacity: 0.7;
-    border-radius: 5px;
-    padding: 2px 8px;
-        background-color: color-mix(in srgb, var(--bg-light-color), var(--text-color) 1%);
+    legend {
+        padding: 2px 6px;
+        color: var(--text-color);
+        font-size: 0.9375rem;
+        font-weight: 650;
     }
 }
 
@@ -737,9 +751,11 @@ legend {
 }
 
 dialog {
-    border-radius: 10px;
-    border: 1px solid gray;
-    box-shadow: 0 4px 6px 3px rgba(0, 0, 0, 0.2), 0 1.5px 4px rgba(0, 0, 0, 0.15);
+    border-radius: var(--radius);
+    border: 1px solid var(--border-color);
+    background-color: var(--surface-color);
+    color: var(--text-color);
+    box-shadow: 0 12px 36px #0003;
     overflow-y: hidden;
     opacity: 0;
     will-change: opacity, transform;
@@ -756,7 +772,10 @@ dialog {
     h2 {
         margin-top: 3px;
         margin-bottom: 2px;
-        margin-inline-start: 10px;
+        margin-inline-start: 12px;
+        font-size: 1.25rem;
+        line-height: 1.2;
+        letter-spacing: -.025em;
     }
 
     menu {
@@ -838,23 +857,16 @@ dialog {
 
 .site-header {
     background-color: var(--header-bg-color);
-    padding: var(--site-header-padding-block) 10px;
+    padding: var(--site-header-padding-block) 16px;
+    border-bottom: 1px solid var(--border-color);
     top: 0;
     z-index: 100;
-    opacity: 1;
-    will-change: opacity, padding, transform;
-    transition: opacity 0.2s linear, xxpadding 0.2s linear; /* commented padding creatin issue in popup */
-    xxanimation-name: shrink; /* v3 commented because it was shaking in screenshot popup when using 90% zoom in chrome, v2 re-enabled because not using position-area v1 commented because popover tooltips with position-area had y offset issues when container was scrolled */
-    animation-timeline: scroll();
-    animation-duration: 1ms;
-    xxanimation-range: 0px 100px;
-
     &[sticky] {
         position: sticky;
     }
 
     a {
-        border-radius: 10px;
+        border-radius: var(--control-radius);
         color: var(--header-color);
         text-decoration: none;
     }
@@ -867,17 +879,6 @@ dialog {
         &:active {
             background-color: color-mix(in srgb, var(--header-bg-color), var(--text-color) 10%);
         }
-    }
-}
-
-@keyframes shrink {
-    from {
-        padding-block: var(--site-header-padding-block);
-        opacity: 1;
-    }
-    to {
-        padding-block: 2px;
-        opacity: 0.92;
     }
 }
 
@@ -913,16 +914,44 @@ dialog {
 
 .logo-and-title {
     display: flex;
-    gap: 0 20px;
+    gap: 0 10px;
     align-items: center;
+}
 
-    img {
-        max-height: 40px;
-    }
+.product-mark {
+    position: relative;
+    display: grid;
+    flex: 0 0 29px;
+    width: 29px;
+    height: 29px;
+    place-items: center;
+    border-radius: var(--control-radius);
+    background: var(--button-primary);
+    color: var(--button-primary-ink);
+}
+
+.product-mark::before {
+    width: 13px;
+    height: 10px;
+    border: 1px solid currentColor;
+    border-radius: 1px;
+    box-sizing: border-box;
+    content: "";
+}
+
+.product-mark::after {
+    position: absolute;
+    top: 9.5px;
+    left: 11px;
+    width: 6px;
+    height: 6px;
+    border-right: 1px solid currentColor;
+    border-bottom: 1px solid currentColor;
+    content: "";
+    transform: rotate(45deg);
 }
 
 .primary-nav,
-.secondary-nav,
 #side-rail-menu {
     ul {
         margin: 0;
@@ -980,6 +1009,8 @@ dialog {
 #spinner[popover] {
     overflow: hidden;
     background-color: transparent;
+    border: 0;
+    box-shadow: none;
 }
 
 :is(dialog, #spinner[popover].modal)::backdrop {
@@ -992,11 +1023,10 @@ dialog {
     margin: 0;
     padding: 0;
     color: inherit;
-    background-color: var(--bg-light-color);
-    box-shadow: 0 2px 2px 0 rgba(0, 0, 0, 0.14),
-                0 1px 5px 0 rgba(0, 0, 0, 0.12),
-                0 3px 1px -2px rgba(0, 0, 0, 0.2);
-    border-radius: 4px;
+    background-color: var(--surface-color);
+    border: 1px solid var(--border-color);
+    box-shadow: 0 7px 20px #0002;
+    border-radius: var(--radius);
     pointer-events: none;
     transition-behavior: allow-discrete;
     transition: opacity 0.18s cubic-bezier(.4,0,.2,1),
@@ -1054,15 +1084,12 @@ dialog {
 
 j-tooltip[popover]:not([unanchored]) { /* had to match unanchored from popover to take precedence here */
     padding: 4px 8px;
-    background: #5a5a5aff;
-    color: #fff !important;
+    background: var(--button-primary);
+    color: var(--button-primary-ink) !important;
     font-size: 13px;
     max-width: 300px;
 
-    transition-delay: 0.3s;
-    &[animation-delay] {
-        transition-delay: attr(animation-delay ms);
-    }
+    transition: none;
 
     position-area: block-end;
     margin: 12px; /* so cursor doesn't hover over tooltip */
@@ -1088,17 +1115,6 @@ j-tooltip[popover]:not([unanchored]) { /* had to match unanchored from popover t
             @starting-style {
                 transform: translateX(10px) scale(0.98);
             }
-        }
-    }
-}
-
-.secondary-nav {
-    margin-bottom: 10px;
-    ul {
-        justify-content: space-evenly;
-        gap: 20px 0 !important;
-        li a {
-            padding-inline: 10px !important;
         }
     }
 }
@@ -1249,7 +1265,7 @@ nav.site-nav {
     display: block;
     height: 100%; /* Same height as the container */
     width: 40%; /* Only a portion of the screen width */
-    background-color: #4CAF50; /* A noticeable color, like green */
+    background-color: var(--button-primary);
     
     /* Start the animation */
     animation: j-progress-slide 1s infinite cubic-bezier(0.65, 0.815, 0.735, 0.395);

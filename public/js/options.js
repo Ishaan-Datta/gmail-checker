@@ -1294,12 +1294,21 @@ async function initPage(tabName) {
 async function showOptionsSection(tabName) {
 	console.log("showtabName: " + tabName)
 	
-    selectorAll(".secondary-nav > ul > li").forEach(el => el.classList.remove("selected"));
-    selector(`.secondary-nav > ul > li[value='${tabName}']`).classList.add("selected");
+    for (const item of selectorAll(".secondary-nav > ul > li")) {
+        const selected = item.getAttribute("value") === tabName;
+        const link = item.querySelector("a");
+        item.classList.toggle("selected", selected);
+        if (selected) {
+            link.setAttribute("aria-current", "page");
+            byId("settings-section-title").textContent = link.textContent.trim();
+        } else {
+            link.removeAttribute("aria-current");
+        }
+    }
 
     selectorAll(".page").forEach(el => el.classList.remove("selected"));
 
-    document.body.scroll({top:0});
+    window.scrollTo({ top: 0 });
 
 	initPage(tabName);
 
@@ -1307,7 +1316,9 @@ async function showOptionsSection(tabName) {
     
     // timeout required because the pushstate created chopiness
     requestIdleCallback(() => {
-        history.pushState({}, "blah", "#" + tabName);
+        if (location.hash !== "#" + tabName && byId(tabName + "Page").classList.contains("selected")) {
+            history.pushState({}, "", "#" + tabName);
+        }
     }, {
         timeout: 500
     })

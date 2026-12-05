@@ -243,119 +243,6 @@ function getFormRelativeToElement(element) {
     return form;
 }
 
-function togglePopoverPatched(source, popover) {
-    addPopoverListener(source, popover);
-    if (!isPopoverRecentlyClicked(source)) {
-        popover.togglePopover({source: source});
-    }
-}
-
-function isPopoverRecentlyClicked(source) {
-    return source.lastClosedTime + 300 > Date.now();
-}
-
-/**
- * Adds popover listener functionality to a source element that can trigger a popover.
- * The popover can be specified either through a 'popovertarget-id' attribute on the source element
- * or by directly passing a popover element as the second parameter.
- * 
- * @param {HTMLElement} source - The source element that will trigger the popover (e.g., button, link)
- * @param {HTMLElement} [popoverWithSourceParameter] - Optional popover element to use directly.
- *                                                      If provided, bypasses the 'popovertarget-id' attribute lookup.
- *                                                      Useful when dynamically setting popover with source parameter.
- * 
- * @description
- * This function sets up click event listeners on the source element to toggle the associated popover.
- * It includes a time-based patch to prevent rapid close/reopen cycles when clicking on custom elements.
- * The popover target is determined by:
- * 1. Using the provided popoverWithSourceParameter if available
- * 2. Otherwise, looking up the element by the 'popovertarget-id' attribute value
- * 
- * The function also sets up a 'beforetoggle' event listener on the popover to track when it closes
- * for the timing mechanism.
- */
-function addPopoverListener(source, popoverWithSourceParameter) {
-    let popover;
-    let targetId;
-
-    if (popoverWithSourceParameter) {
-        popover = popoverWithSourceParameter;
-    } else {
-        // using custom attribute with -id to avoid conflicts with other popover implementations
-        targetId = source.getAttribute('popovertarget-id');
-
-        if (targetId) { // had to test this for because or else ALL buttons would listen for this click!
-            // time patch to toggle popover because when clicking on custom element it would quickly close and then reopen the popover
-            replaceEventListeners(source, 'click', (e) => {
-                console.log("click", source, isPopoverRecentlyClicked(source));
-                // retrieve target each time in case it was dynamically changed
-                const targetPopoverId = source.getAttribute('popovertarget-id');
-                if (!source.style.anchorName) {
-                    source.style.anchorName = `--${targetPopoverId}`;
-                }
-
-                const dropdown = document.querySelector(`[popover][id="${targetPopoverId}"]`);
-                if (dropdown && !dropdown.style.positionAnchor) {
-                    dropdown.style.positionAnchor = `--${targetPopoverId}`;
-                }
-
-                if (popover && !isPopoverRecentlyClicked(source)) {
-                    console.log("popover toggle from listener", popover);
-                    popover.togglePopover();
-                }
-            });
-        }
-    }
-
-    docReady(() => {
-        if (targetId) {
-            popover = document.getElementById(targetId);
-        }
-        if (!popover) return;
-
-        replaceEventListeners(popover, 'beforetoggle', (event) => {
-            if (event.newState == "closed") {
-                source.lastClosedTime = Date.now();
-            }
-        });
-
-        if (popover.id != "side-rail-menu") {
-            replaceEventListeners(popover, 'toggle', (event) => {
-                if (event.newState == "open") {
-                    requestAnimationFrame(() => {
-                        constrainPopoverHeight(popover);
-                    });
-                }
-            });
-        }
-    });
-}
-
-function constrainPopoverHeight(popover) {
-    // Get the popover's current position
-    const rect = popover.getBoundingClientRect();
-    
-    // Calculate available space below and above
-    const spaceBelow = window.innerHeight - rect.top;
-    // commented cause spaceAbove not working with fallback i think
-    //const spaceAbove = rect.top;
-    
-    // Use the larger available space, minus some margin
-    const margin = 20; // pixels from viewport edge
-    //const maxHeight = Math.max(spaceBelow, spaceAbove) - margin;
-    const maxHeight = spaceBelow - margin;
-    //alert(`spaceBelow: ${spaceBelow}, spaceAbove: ${spaceAbove}, maxHeight: ${maxHeight}`);
-    
-    // Apply the calculated max-height
-    popover.style.maxHeight = `${maxHeight}px`;
-    
-    // If there's more space above, you might want to reposition
-    if (rect.height > spaceBelow) {
-        // Optionally trigger position-try or manual repositioning
-        console.log('More space above, consider repositioning');
-    }
-}
-
 function openContextMenu(menuElement, event) {
     menuElement.style.position = "fixed";
     menuElement.style.inset = "auto auto auto auto";
@@ -658,9 +545,157 @@ function isSlotEmpty(slot) {
   return true;
 }
 
+const jButtonStyles = new CSSStyleSheet();
+jButtonStyles.replaceSync(`
+    :host {
+        -webkit-tap-highlight-color: transparent;
+        --icon-size: 18px;
+        display: inline-flex;
+        font-size: 14px;
+        font-weight: 600;
+        margin: 0 2px;
+        border: none;
+        border-radius: var(--control-radius, 4px);
+        cursor: pointer;
+        vertical-align: middle;
+    }
+    :host([disabled]) {
+        pointer-events: none;
+        button {
+            opacity: 0.5;
+            cursor: default;
+        }
+    }
+
+    :host(:hover) {
+        background-color: var(--bg-light-color-hover);
+    }
+
+    :host(:active),
+    :host(.active-state) {
+        background-color: color-mix(in srgb, var(--bg-light-color-hover), transparent 30%);
+        box-shadow: none;
+    }
+
+    :focus-visible {
+        outline: 2px solid var(--focus-visible-color);
+    }
+
+    :host(:is(.filled, .raised, .outline)) {
+        background-color: var(--surface-color);
+        box-shadow: inset 0 0 0 1px var(--border-color);
+    }
+
+    :host(:is(.filled, .raised, .outline):hover) {
+        background-color: var(--bg-light-color-hover);
+    }
+
+    :host(:is(.filled, .raised, .outline):is(:active, .active-state)) {
+        background-color: var(--selected-color);
+    }
+
+    :host(.colored) {
+        --icon-color: var(--button-primary-ink);
+        background-color: var(--button-primary);
+        box-shadow: none;
+
+        button {
+            color: var(--button-primary-ink);
+        }
+    }
+
+    :host(.colored:hover) {
+        background-color: color-mix(in srgb, var(--button-primary), var(--surface-color) 12%);
+    }
+
+    :host(.colored:is(:active, .active-state)) {
+        background-color: color-mix(in srgb, var(--button-primary), var(--surface-color) 20%);
+    }
+
+    :host(.small) {
+        font-size: 14px;
+        --icon-size: 18px;
+        button {
+            padding: var(--button-padding, 6px 12px);
+        }
+    }
+
+    :host([icon]),
+    :host([src]) {
+        button {
+            padding: var(--button-padding, 8px 10px);
+        }
+    }
+
+    :host([icon-only]) {
+        border-radius: var(--control-radius, 4px);
+        vertical-align: middle;
+
+        .label {
+            display: none;
+        }
+
+        button {
+            padding: var(--icon-only-padding, 7px);
+        }
+    }
+
+    :host([button-look]) .label {
+        display: none;
+    }
+
+    :host([icon]) .label,
+    :host([src]) .label {
+        text-align: start; /* uncommented for drive quick access short file names */
+    }
+
+    :host(:not([icon]):not([src]):not([icon-only])) .label {
+        min-width: 40px;
+    }
+
+    :host([invert-icon]) .icon {
+        filter: var(--icon-invert, none);
+    }
+
+    button {
+        display: inline-flex;
+        border: none;
+        font: inherit;
+        cursor: inherit;
+        padding: var(--button-padding, 8px 12px);
+        color: var(--button-text-color);
+        background-color: transparent;
+        gap: 0 6px;
+        align-items: center;
+        justify-content: center;
+        user-select: none;
+        border-radius: inherit;
+
+        .icon {
+            display: inline-flex;
+            img {
+                width: var(--icon-size, 24px);
+                height: var(--icon-size, 24px);
+            }
+        }
+
+        j-icon {
+            vertical-align: middle;
+            padding: 0;
+        }
+    }
+`);
+const jButtonTemplate = document.createElement("template");
+jButtonTemplate.innerHTML = escapeHTMLPolicy.createHTML(`
+    <button type="button" role="button" part="button">
+        <span class="icon" part="icon"></span>
+        <span class="label" part="label"><slot></slot></span>
+    </button>
+`);
+
 class JButton extends HTMLElement {
     static formAssociated = true;
-    static get observedAttributes() { return ['aria-label', 'icon', 'src', 'disabled']; }
+    static get observedAttributes() { return ['aria-label', 'icon', 'src', 'disabled', 'popovertarget-id']; }
 
     constructor() {
         super();
@@ -677,176 +712,10 @@ class JButton extends HTMLElement {
         if (this._controller.signal.aborted) this._controller = new AbortController();
         const signal = this._controller.signal;
 
-        this.shadowRoot.innerHTML = escapeHTMLPolicy.createHTML(`
-        <style>
-            :host {
-                -webkit-tap-highlight-color: transparent;
-                display: inline-flex;
-                font-size: 17px;
-                margin: 0 2px;
-                border: none;
-                border-radius: 20px;
-                cursor: pointer;
-                vertical-align: middle;
-                transition: background-color 0.15s, transform 0.1s, box-shadow 0.15s;
-            }
-            :host([disabled]) {
-                pointer-events: none;
-                button {
-                    opacity: 0.5;
-                    cursor: default;
-                }
-            }
-
-            :host(:hover) {
-                background-color: var(--bg-light-color-hover);
-            }
-
-            :host(:active),
-            :host(.active-state) {
-                background-color: color-mix(in srgb, var(--bg-light-color-hover), transparent 30%);
-                box-shadow: none;
-            }
-
-            :focus-visible {
-                outline: 2px solid var(--focus-visible-color);
-            }
-
-            :host(.filled) {
-                background-color: color-mix(in srgb, var(--button), transparent 85%);
-
-                button {
-                    color: var(--text-color);
-                }
-            }
-
-            :host(.filled:hover) {
-                background-color: color-mix(in srgb, var(--button), transparent 75%);
-            }
-            
-            :host(.filled:active),
-            :host(.filled.active-state) {
-                background-color: color-mix(in srgb, var(--button), transparent 60%);
-            }
-
-            :host(.raised) {
-                background-color: light-dark(transparent, #1a1a1a);
-                box-shadow: 0 3px 1px -2px rgba(0,0,0,0.2),0 2px 2px 0 rgba(0,0,0,0.14),0 1px 5px 0 rgba(0,0,0,0.12);
-            }
-
-            :host(.raised:hover) {
-                background-color: color-mix(in srgb, var(--bg-light-color-hover), transparent 30%);
-            }
-
-            :host(.raised:active),
-            :host(.raised.active-state) {
-                background-color: color-mix(in srgb, var(--bg-light-color-hover), transparent 40%);
-            }
-
-            :host(.outline) {
-                box-shadow: 0 0 0 1px light-dark(rgb(0 0 0 / 10%), rgb(255 255 255 / 18%)), 0 0 0 0 light-dark(rgba(0, 0, 0, 0.14), rgba(255, 255, 255, 0.10)), 0 1px 5px 0 light-dark(rgba(0, 0, 0, 0.12), rgba(0, 0, 0, 0.45));
-            }
-
-            :host(.colored) {
-                background-color: var(--button-primary);
-
-                button {
-                    color: white;
-                }
-
-                j-icon {
-                    fill: white;
-                }
-            }
-
-            :host(.colored:hover) {
-                background-color: color-mix(in srgb, var(--button-primary), white 10%);
-            }
-
-            :host(.colored:active),
-            :host(.colored.active-state) {
-                background-color: color-mix(in srgb, var(--button-primary), white 20%);
-            }
-
-            :host(.small) {
-                font-size: 14px;
-                --icon-size: 18px;
-                button {
-                    padding: var(--button-padding, 6px 12px);
-                }
-            }
-
-            :host([icon]),
-            :host([src]) {
-                button {
-                    padding: var(--button-padding, 8px 14px);
-                }
-            }
-
-            :host([icon-only]) {
-                border-radius: 50%;
-                xxbackground-color: initial; /* gmail change: commented so .filled would work on play button */
-                vertical-align: middle;
-
-                .label {
-                    display: none;
-                }
-
-                button {
-                    padding: var(--icon-only-padding, 8px);
-                }
-            }
-            
-            :host([button-look]) .label {
-                display: none;
-            }
-
-            :host([icon]) .label,
-            :host([src]) .label {
-                text-align: start; /* uncommented for drive quick access short file names */
-            }
-
-            :host(:not([icon]):not([src]):not([icon-only])) .label {
-                min-width: 40px;
-            }
-
-            :host([invert-icon]) .icon {
-                filter: var(--icon-invert, none);
-            }
-
-            button {
-                display: inline-flex;
-                border: none;
-                font: inherit;
-                cursor: inherit;
-                padding: var(--button-padding, 10px 14px);
-                color: var(--button-text-color);
-                background-color: transparent;
-                gap: 0 6px;
-                align-items: center;
-                justify-content: center;
-                user-select: none;
-                border-radius: inherit;
-
-                .icon {
-                    display: inline-flex;
-                    img {
-                        width: var(--icon-size, 24px);
-                        height: var(--icon-size, 24px);
-                    }
-                }
-
-                j-icon {
-                    vertical-align: middle;
-                    padding: 0;
-                }
-            }
-        </style>
-        <button role="button" part="button">
-            <span class="icon" part="icon"></span>
-            <span class="label" part="label"><slot></slot></span>
-        </button>
-        `);
+        if (!this.shadowRoot.firstChild) {
+            this.shadowRoot.adoptedStyleSheets = [jButtonStyles];
+            this.shadowRoot.append(jButtonTemplate.content.cloneNode(true));
+        }
 
         /*
         this.addEventListener('click', function(e) {
@@ -923,7 +792,21 @@ class JButton extends HTMLElement {
             this._rootBtn.setAttribute('aria-label', this.getAttribute('aria-label'));
         }
 
-        addPopoverListener(this);
+        if (this.hasAttribute("popovertarget-id")) {
+            docReady(() => this._updatePopoverTarget());
+        }
+    }
+
+    click() {
+        if (this._rootBtn?.popoverTargetElement) this._rootBtn.click();
+        else super.click();
+    }
+
+    _updatePopoverTarget() {
+        if (this._rootBtn) {
+            const id = this.getAttribute("popovertarget-id");
+            this._rootBtn.popoverTargetElement = id ? this.ownerDocument.getElementById(id) : null;
+        }
     }
 
     attributeChangedCallback(name, oldValue, newValue) {
@@ -934,6 +817,8 @@ class JButton extends HTMLElement {
             this._updateEmpty();
         } else if (name === 'disabled') {
             this._updateDisabled();
+        } else if (name === 'popovertarget-id') {
+            this._updatePopoverTarget();
         } else if (name === 'aria-label') {
             if (this._rootBtn) {
                 if (newValue) {
@@ -1021,8 +906,7 @@ class PaperTooltip extends HTMLElement {
         if (this._controller.signal.aborted) this._controller = new AbortController();
         const signal = this._controller.signal;
 
-        const DEFAULT_DELAY = 500; // ms
-        let animationDelay = `${(this.getAttribute("animation-delay") || DEFAULT_DELAY) / 1000}s`;
+        const delay = Number(this.getAttribute("animation-delay") ?? 300);
 
         const tooltip = this;
 
@@ -1070,97 +954,30 @@ class PaperTooltip extends HTMLElement {
                 anchorName = `--${forId || 'anchor-' + Math.random().toString(36).substring(2, 9)}`;
             }
 
-            if (anchorElement.style.anchorName) {
-                //console.log('already anchored', anchorElement, tooltip, tooltip.style.positionAnchor);
-            } else {
-                anchorElement.style.anchorName = anchorName;
-                tooltip.style.positionAnchor = anchorName;
-            }
+            if (!anchorElement.style.anchorName) anchorElement.style.anchorName = anchorName;
+            if (!forClass) tooltip.style.positionAnchor = anchorElement.style.anchorName;
 
-            anchorElement.addEventListener('mouseenter', () => {
-                if (forClass) {
-                    // bind tooltip to the hovered element, not the last one
+            anchorElement.addEventListener("mouseenter", () => {
+                if (tooltip.hasAttribute("manual-mode")) return;
+
+                clearTimeout(tooltip.showTimer);
+                tooltip.showTimer = setTimeout(() => {
+                    if (!anchorElement.matches(":hover")) return;
                     tooltip.style.positionAnchor = anchorElement.style.anchorName;
-                }
-
-                if (!tooltip.hasAttribute("manual-mode")) {
                     tooltip.showPopover();
-                }
-            }, { signal });
-            anchorElement.addEventListener('mouseleave', () => {
-                if (!tooltip.hasAttribute("manual-mode")) {
+                }, delay);
+            }, {signal});
+            anchorElement.addEventListener("mouseleave", () => {
+                clearTimeout(tooltip.showTimer);
+                if (!tooltip.hasAttribute("manual-mode") && tooltip.matches(":popover-open")) {
                     tooltip.hidePopover();
                 }
-            }, { signal });
-
-            /*
-            target.addEventListener('mouseenter', () => {
-                this.classList.add('visible');
-                const rect = target.getBoundingClientRect();
-                requestAnimationFrame(() => {
-                    const tooltipRect = this.getBoundingClientRect();
-                    let left;
-                    let top;
-                    let transform;
-                    const PADDING = 8;
-
-                    if (position == "start") {
-                        if (getComputedStyle(document.body).direction === 'rtl') {
-                            left = rect.left - tooltipRect.width - PADDING;
-                        } else {
-                            console.log(rect)
-                            left = rect.left + rect.width + PADDING;
-                        }
-                        top = rect.top + rect.height / 2;
-                        transform = 'translateY(-50%)';
-                    } else if (position == "end") {
-                        if (getComputedStyle(document.body).direction === 'rtl') {
-                            left = rect.left + rect.width + PADDING;
-                        } else {
-                            left = rect.left - tooltipRect.width - PADDING;
-                        }
-                        top = rect.top + rect.height / 2;
-                        transform = 'translateY(-50%)';
-                    } else {
-                        left = rect.left + rect.width / 2;
-                        top = rect.bottom + PADDING;
-                        console.log("tooltip", rect, top);
-                        transform = 'translateX(-50%)';
-                    }
-
-                    // If tooltip would overflow right edge, align to right
-                    if (left + tooltipRect.width / 2 > window.innerWidth) {
-                        left = window.innerWidth - 2;
-                        transform = 'translateX(-100%)';
-                    } else if (left - tooltipRect.width / 2 < 0) {
-                        left = 2 + tooltipRect.width / 2;
-                        transform = 'translateX(-50%)';
-                    }
-
-                    // If tooltip would overflow bottom edge, show above element
-                    if (top + tooltipRect.height > window.innerHeight) {
-                        top = rect.top - PADDING;
-                        transform += ' translateY(-100%)';
-                    } else if (top - tooltipRect.height < 0) {
-                        top = rect.bottom + PADDING;
-                        transform += ' translateY(100%)';
-                    }
-
-                    this.style.left = left + 'px';
-                    this.style.top = top + 'px';
-                    this.style.transform = transform;
-                });
-            }, { signal: this._controller.signal });
-
-            target.addEventListener('mouseleave', () => {
-                this.classList.remove('visible');
-            }, { signal: this._controller.signal });
-            */
+            }, {signal});
         });
     }
 
     disconnectedCallback() {
-        //console.log("PaperTooltip disconnected, aborting listeners", this);
+        clearTimeout(this.showTimer);
         this._controller.abort();
     }
 }
@@ -1305,7 +1122,7 @@ class FloatingInput extends HTMLElement {
             <style>
                 :host {
                     display: inline-block;
-                    font-family: system-ui, -apple-system, "Segoe UI", "Roboto Flex", sans-serif;
+                    font-family: var(--ui-font, system-ui, sans-serif);
                     width: 100%;
                     xxmax-width: 320px;
                 }
@@ -1350,8 +1167,8 @@ class FloatingInput extends HTMLElement {
                     transition: transform 0.2s ease, color 0.2s ease;
                     pointer-events: none;
                     background-color: var(--input-bg-color);
-                    color: #6b7280;
-                    font-size: 16px;
+                    color: var(--muted-color);
+                    font-size: var(--input-font-size);
                     padding: 0 4px;
                     white-space: nowrap;
                     max-width: 100%;
@@ -1541,12 +1358,12 @@ class JSwitch extends HTMLElement {
                     --j-switch-track-width: 52px;
                     --j-switch-track-height: 32px;
                     --j-switch-track-radius: 999px;
-                    --j-switch-track-color: color-mix(in srgb, var(--text-color), transparent 90%);
-                    --j-switch-track-border: color-mix(in srgb, var(--text-color), transparent 65%);
-                    --j-switch-selected-track-color: color-mix(in srgb, var(--button-primary, #6750A4), white 8%);
-                    --j-switch-handle-color: light-dark(#5f6368, #d6d7db);
-                    --j-switch-selected-handle-color: #ffffff;
-                    --j-switch-icon-color: #f6f7f9;
+                    --j-switch-track-color: var(--bg-light-color);
+                    --j-switch-track-border: var(--border-color);
+                    --j-switch-selected-track-color: var(--button-primary);
+                    --j-switch-handle-color: var(--muted-color);
+                    --j-switch-selected-handle-color: var(--button-primary-ink);
+                    --j-switch-icon-color: var(--surface-color);
                     --j-switch-selected-icon-color: var(--j-switch-selected-track-color);
 
                     display: inline-flex;
@@ -1759,12 +1576,40 @@ class JSwitch extends HTMLElement {
 
 customElements.define('j-switch', JSwitch);
 
+const jIconStyles = new CSSStyleSheet();
+jIconStyles.replaceSync(`
+    :host {
+        border-radius: 50%;
+        padding: var(--icon-padding, 6px);
+        width: var(--icon-size, 24px);
+        height: var(--icon-size, 24px);
+        position: relative;
+        display: inline-block;
+        align-items: center;
+        justify-content: center;
+        border: none;
+        fill: var(--icon-color);
+    }
+    :host([invert-icon]) {
+        filter: var(--icon-invert, none);
+    }
+    img {
+        width: 100%;
+        height: 100%;
+        object-fit: contain;
+        border-radius: var(--j-icon-img-border-radius);
+    }
+`);
+const svgNamespace = "http://www.w3.org/2000/svg";
+const iconGraphics = new Map();
+
 class IronIcon extends HTMLElement {
-    static get observedAttributes() { return ['icon', 'src']; }
+    static get observedAttributes() { return ["icon", "src"]; }
 
     constructor() {
         super();
-        this.attachShadow({ mode: 'open' });
+        this.attachShadow({mode: "open"});
+        this.shadowRoot.adoptedStyleSheets = [jIconStyles];
     }
 
     set src(value) {
@@ -1775,77 +1620,38 @@ class IronIcon extends HTMLElement {
         return this.getAttribute("src");
     }
 
-    attributeChangedCallback(name, oldValue, newValue) {
-        if ((name === 'icon' || name === 'src') && oldValue !== newValue) {
-            this.updateIcon(newValue);
-        }
-    }
+    attributeChangedCallback(_name, oldValue, newValue) {
+        if (oldValue === newValue) return;
 
-    connectedCallback() {
-        //this.updateIcon();
-    }
-
-    updateIcon() {
-        const svgIconName = this.getAttribute('icon');
-
-        let shadowContent = `
-            <style>
-                :host {
-                    border-radius: 50%;
-                    padding: var(--icon-padding, 6px);
-                    width: var(--icon-size, 24px);
-                    height: var(--icon-size, 24px);
-                    position: relative;
-                    display: inline-block;
-                    align-items: center;
-                    justify-content: center;
-                    border: none;
-                    xxcursor: pointer; /* commented in cal for fieldIcon */
-                    fill: var(--icon-color);
+        const name = this.getAttribute("icon");
+        const src = this.getAttribute("src");
+        if (name) {
+            let graphic = iconGraphics.get(name);
+            if (!graphic) {
+                let definition = document.querySelector(`svg defs g[name="${CSS.escape(name)}"]`);
+                if (!definition && name === "close") {
+                    definition = document.createElementNS(svgNamespace, "path");
+                    definition.setAttribute("d", "M19 6.41L17.59 5 12 10.59 6.41 5 5 6.41 10.59 12 5 17.59 6.41 19 12 13.41 17.59 19 19 17.59 13.41 12z");
                 }
+                if (!definition) throw new Error(`Icon not found: ${name}`);
 
-                :host([invert-icon]) {
-                    filter: var(--icon-invert, none);
-                }
-
-                img {
-                    border-radius: var(--j-icon-img-border-radius);
-                }
-            </style>
-        `;
-
-        if (svgIconName) {
-            let icon = document.querySelector(`svg defs g[name="${svgIconName}"]`);
-            if (!icon) {
-                if (svgIconName == "close") {
-                    icon = document.createElementNS("http://www.w3.org/2000/svg", "path");
-                    icon.setAttribute("d", "M19 6.41L17.59 5 12 10.59 6.41 5 5 6.41 10.59 12 5 17.59 6.41 19 12 13.41 17.59 19 19 17.59 13.41 12z");
-                } else {
-                    throw new Error(`Icon not found: ${svgIconName}`);
-                }
+                graphic = document.createElementNS(svgNamespace, "svg");
+                graphic.setAttribute("viewBox", definition.getAttribute("viewBox") || "0 0 24 24");
+                graphic.setAttribute("preserveAspectRatio", "xMidYMid meet");
+                graphic.append(definition.cloneNode(true));
+                iconGraphics.set(name, graphic);
             }
-
-            let viewBox = icon.getAttribute("viewBox");
-            if (!viewBox) {
-                viewBox = "0 0 24 24";
-            }
-
-            shadowContent += `
-                <svg viewBox="${viewBox}" preserveAspectRatio="xMidYMid meet">
-                    ${icon.outerHTML}
-                </svg>
-            `;
-        } else if (this.getAttribute('src')) {
-            shadowContent += `
-                <img src="${this.getAttribute('src')}" style="width:100%;height:100%;object-fit:contain"/>
-            `;
+            this.shadowRoot.replaceChildren(graphic.cloneNode(true));
+        } else if (src) {
+            const img = document.createElement("img");
+            img.src = src;
+            this.shadowRoot.replaceChildren(img);
+        } else {
+            this.shadowRoot.replaceChildren();
         }
-
-        const shadow = this.shadowRoot;
-        shadow.innerHTML = escapeHTMLPolicy.createHTML(shadowContent);
     }
 }
-customElements.define('j-icon', IronIcon);
+customElements.define("j-icon", IronIcon);
 
 class PaperItem extends HTMLElement {
     constructor() {
@@ -1860,13 +1666,15 @@ class PaperItem extends HTMLElement {
                 position: relative;
                 display: flex;
                 align-items: center;
-                padding: var(--j-item-padding, 10px 12px);
+                padding: var(--j-item-padding, 8px 11px);
                 cursor: pointer;
-                font-size: 16px;
+                font-size: 14px;
             }
-            :host(:hover),
-            :host(.selected) {
+            :host(:hover) {
                 background-color: var(--bg-light-color-hover) !important;
+            }
+            :host(.selected) {
+                background-color: var(--selected-color) !important;
             }
             ::slotted(j-icon) {
                 margin-inline-end: 12px;
@@ -2528,26 +2336,7 @@ function testJdom() {
     }, 100);
 }
 
-initColorScheme();
-
-const linkPreconnect = document.createElement('link');
-linkPreconnect.rel = 'preconnect';
-linkPreconnect.href = 'https://fonts.googleapis.com';
-document.head.appendChild(linkPreconnect);
-
-const linkPreconnect2 = document.createElement('link');
-linkPreconnect2.rel = 'preconnect';
-linkPreconnect2.href = 'https://fonts.gstatic.com';
-document.head.appendChild(linkPreconnect2);
-
-const fontLink = document.createElement('link');
-fontLink.rel = 'stylesheet';
-fontLink.type = 'text/css';
-fontLink.crossOrigin = 'anonymous';
-fontLink.href = 'https://fonts.googleapis.com/css2?family=Roboto+Flex:opsz,wght@8..144,100..1000&display=swap';
-fontLink.media = 'print'; // Load asynchronously to avoid blocking render when offline
-fontLink.onload = function() { this.media = 'all'; }; // Switch to all media once loaded
-document.head.appendChild(fontLink);
+const initialColorScheme = initColorScheme();
 
 docReady(() => {
 

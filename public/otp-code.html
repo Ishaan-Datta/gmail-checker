@@ -1,33 +1,24 @@
 <!DOCTYPE html>
-<html>
+<html lang="en">
 <head>
-   	<title>OTP Code</title>
-	<meta http-equiv="Content-Type" content="text/html; charset=UTF-8" />
-
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>OTP Code</title>
     <link rel="stylesheet" href="css/jdom.css">
 
     <script src="js/common.js"></script>
     <script src="js/jdom.js"></script>
+    <script src="js/icons.js"></script>
     <script defer src="js/checkerPlusForGmail.js"></script>
     <script defer src="js/otp-code.js"></script>
 
     <style>
-        .flash {
-            animation: flash-animation 0.6s ease-in;
-        }
-
-        @keyframes flash-animation {
-            0%, 100% { opacity: 0; }
-            50% { opacity: 1; }
-        }
-
         body {
-            display: flex;
-            justify-content: center;
-            align-items: center;
-            height: 100vh;
-            margin: 0;
-            font-size: 20px;
+            display: grid;
+            min-height: 100vh;
+            place-items: center;
+            align-content: center;
+            gap: 8px;
             text-align: center;
         }
 
@@ -39,16 +30,36 @@
         }
 
         #clipboard-icon {
-            margin-top: -13px;
-            font-size: 80px;
+            --icon-size: 23px;
+            --icon-padding: 0;
+            --icon-color: var(--button-primary-ink);
+            display: grid;
+            width: 44px;
+            height: 44px;
+            place-items: center;
+            border-radius: var(--radius);
+            background: var(--button-primary);
             opacity: 0;
+        }
+
+        .flash {animation: clipboard-flash 0.6s ease-in}
+
+        @keyframes clipboard-flash {
+            0%, 100% {opacity: 0}
+            50% {opacity: 1}
+        }
+
+        @media (prefers-reduced-motion: reduce) {
+            #clipboard-icon.flash {
+                animation: none;
+                opacity: 1;
+            }
         }
     </style>
 </head>
 
 <body>
-    <input id="otp-code" type="text" />
-    <span id="clipboard-icon">📋</span>
+    <input id="otp-code" type="text" aria-label="One-time code">
+    <span id="clipboard-icon" aria-hidden="true"><j-icon icon="content-copy"></j-icon></span>
 </body>
-
 </html>
